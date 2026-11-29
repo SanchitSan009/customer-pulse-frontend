@@ -33,13 +33,13 @@
 
   function renderCartTime(data, metadata) {
     const metric = data.funnel.cart_to_order_time;
-    const days = metric.daily;
-    const samples = days.reduce((total, day) => total + day.count, 0);
+    const weeks = metric.weekly;
+    const samples = weeks.reduce((total, week) => total + week.count, 0);
     all('[data-pi-cart-time]').forEach(el => {
-      el.innerHTML = window.DashboardUI.cartTimeChart(days, window.DashboardUI.chartWidth(el,526));
-      el.title = `${metric.definition} ${metadata} Matched completions: ${samples}. ` + days.map(day => `${day.date}: ${day.count} completions; ${day.median_minutes === null ? 'no median' : `${day.median_minutes} min`}`).join('; ');
+      el.innerHTML = window.DashboardUI.cartTimeChart(weeks.map(week=>({...week,date:week.start})), window.DashboardUI.chartWidth(el,526), {weekly:true});
+      el.title = `${metric.definition} ${metadata} Matched completions: ${samples}. ` + weeks.map(week => `${week.start} to ${week.end}: ${week.count} completions; ${week.median_minutes === null ? 'no median' : `${week.median_minutes} min`}`).join('; ');
     });
-    set('[data-pi-cart-time-note]', `${data.stale ? 'Stale · ' : ''}${!metric.available ? 'Unavailable' : !samples ? 'No matched completions' : 'Daily median · last 7 highlighted'}`);
+    set('[data-pi-cart-time-note]', `${data.stale ? 'Stale · ' : ''}${!metric.available ? 'Unavailable' : !samples ? 'No matched completions' : 'Weekly median · last 4 highlighted'}`);
   }
 
   function unavailable(message) {
@@ -151,10 +151,10 @@
     set('[data-pi-interactions-value]', format(data.interactions.count));
     set('[data-pi-interactions-change]', data.stale ? 'Stale' : delta(data.interactions.change_percent));
     title('[data-pi-interactions-value], [data-pi-interactions-change]', `${data.interactions.definition} ${metadata} Rows without message IDs: ${data.interactions.missing_message_ids}.`);
-    const repeat = orders.repeat_orderers;
-    set('[data-pi-repeat-orderers-value]', repeat.count === null ? '—' : format(repeat.count));
-    set('[data-pi-repeat-orderers-change]', data.stale ? 'Stale' : delta(repeat.change_percent));
-    title('[data-pi-repeat-orderers-value], [data-pi-repeat-orderers-change]', `${repeat.definition} ${metadata} Excluded orders: ${repeat.orders_missing_customer} missing customer, ${repeat.orders_with_ambiguous_customer} ambiguous customer.`);
+    const customers = data.customer_split;
+    set('[data-pi-repeat-orderers-value]', `${format(customers.repeat)}/${format(customers.new)}`);
+    set('[data-pi-repeat-orderers-change]', data.stale ? 'Stale' : `${delta(customers.repeat_change_percent)} / ${delta(customers.new_change_percent)}`);
+    title('[data-pi-repeat-orderers-value], [data-pi-repeat-orderers-change]', `${customers.definition} ${metadata} Repeat: ${format(customers.repeat)}; New: ${format(customers.new)}; Total: ${format(customers.total)}. Trends are Repeat / New versus the prior period. Excluded source rows: ${data.excluded_rows.missing_inbound_customer_ids} without customer IDs; ${data.excluded_rows.invalid_inbound_timestamps} with unreadable inbound timestamps.`);
     set('[data-pi-users-value]', format(data.value));
     set('[data-pi-users-change]', data.stale ? 'Stale' : delta(data.change_percent));
     title('[data-pi-users-value], [data-pi-users-change]', `Distinct inbound customer IDs; distributor identity is not verified. ${metadata}`);
@@ -176,6 +176,11 @@
   function validate(data) {
     if (!data.interactions || !Number.isSafeInteger(data.interactions.count) || data.interactions.count < 0) throw new Error('Invalid PI interaction count.');
     if (!Number.isSafeInteger(data.value) || data.value < 0 || !data.orders) throw new Error('Invalid PI metrics.');
+    const customers = data.customer_split;
+    if (!customers || [customers.total, customers.repeat, customers.new, customers.previous_repeat, customers.previous_new]
+        .some(value => !Number.isSafeInteger(value) || value < 0) ||
+        customers.repeat + customers.new !== customers.total || customers.total !== data.value ||
+        customers.previous_repeat + customers.previous_new !== data.previous_value) throw new Error('PI customer split does not reconcile.');
     const orders = data.orders;
     const successful = orders.successful_orders;
     if (!successful || !Number.isSafeInteger(successful.total) || successful.total < 0 ||
@@ -192,10 +197,11 @@
         (!Number.isSafeInteger(orders.repeat_orderers.count) || orders.repeat_orderers.count < 0))) throw new Error('Invalid PI repeat-orderer count.');
     if (!data.funnel || !Array.isArray(data.funnel.stages) || data.funnel.stages.length !== 3) throw new Error('Invalid PI journey funnel.');
     const timing = data.funnel.cart_to_order_time;
-    if (!timing || !Array.isArray(timing.daily) || timing.daily.length !== 14 ||
-        timing.daily.some((day, index) => day.date !== new Date(Date.parse(`${data.period.end}T00:00:00Z`) - (13 - index) * 86400000).toISOString().slice(0, 10) ||
-          !Number.isSafeInteger(day.count) || day.count < 0 ||
-          (day.count === 0 ? day.median_minutes !== null : !Number.isFinite(day.median_minutes) || day.median_minutes < 0))) throw new Error('Invalid PI cart-to-order timing.');
+    if (!timing || !Array.isArray(timing.weekly) || timing.weekly.length !== 12 ||
+        timing.weekly.some((week, index) => week.start !== new Date(Date.parse(`${data.period.end}T00:00:00Z`) -
+          (((new Date(`${data.period.end}T00:00:00Z`).getUTCDay() + 6) % 7) + (11 - index) * 7) * 86400000).toISOString().slice(0, 10) ||
+          !Number.isSafeInteger(week.count) || week.count < 0 ||
+          (week.count === 0 ? week.median_minutes !== null : !Number.isFinite(week.median_minutes) || week.median_minutes < 0))) throw new Error('Invalid PI cart-to-order timing.');
     if (data.funnel.available) {
       const counts = data.funnel.stages.map(stage => stage.count);
       if (counts.some(count => !Number.isSafeInteger(count) || count < 0) || counts[2] > counts[1] || counts[1] > counts[0] ||
@@ -203,9 +209,10 @@
     }
     if (orders.count === null) return;
     if (!Number.isSafeInteger(orders.count) || orders.count < 0 ||
-        !Array.isArray(orders.trend_daily) || orders.trend_daily.length !== 14 ||
-        orders.trend_daily.some((day, index) => !Number.isSafeInteger(day.count) || day.count < 0 ||
-          day.date !== new Date(Date.parse(`${data.period.end}T00:00:00Z`) - (13 - index) * 86400000).toISOString().slice(0, 10)) ||
+        !Array.isArray(orders.trend_weekly) || orders.trend_weekly.length !== 12 ||
+        orders.trend_weekly.some((week, index) => !Number.isSafeInteger(week.count) || week.count < 0 ||
+          week.start !== new Date(Date.parse(`${data.period.end}T00:00:00Z`) -
+            (((new Date(`${data.period.end}T00:00:00Z`).getUTCDay() + 6) % 7) + (11 - index) * 7) * 86400000).toISOString().slice(0, 10)) ||
         !Array.isArray(orders.weekly) || orders.weekly.reduce((sum, week) => sum + week.count, 0) !== orders.count) {
       throw new Error('PI order chart data is invalid.');
     }
@@ -244,4 +251,3 @@
   for (const event of ['dashboard:pagechange','dashboard:resize']) window.addEventListener(event,()=>{if(lastGood && !loading) render(lastGood);});
   load();
 })();
-

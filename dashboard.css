@@ -22,6 +22,9 @@ header{gap:24px}.brand{gap:18px}.brand img{height:50px}.sub{max-width:660px}.rig
 .page,.page.on{transition:none}
 
 /* Original landing-page summary strip from reference.html. */
+:root{--ribbon-height:160px}
+.detail{grid-template-rows:var(--ribbon-height) 380px minmax(0,1fr)}
+.live-summary{height:var(--ribbon-height);border-radius:22px}
 .live-summary .tile{padding:20px 28px;gap:8px}
 .live-summary .tile .eyebrow{font-size:14px;line-height:18px}
 .live-summary .tile .v{font-size:42px;line-height:44px}
@@ -61,7 +64,8 @@ header{gap:24px}.brand{gap:18px}.brand img{height:50px}.sub{max-width:660px}.rig
 .overview .kpis .kpi .l{min-height:18px}
 .card-footer{margin-top:auto;display:flex;flex-direction:column;gap:12px}
 .card-footer .insight{margin-top:0}
-.card-period{font-size:13px;line-height:18px;color:var(--ink-4);margin:0}
+.card-period{font-size:12px;line-height:18px;min-height:36px;color:var(--ink-4);margin:0}
+.overview .comparison-label{display:none}
 /* Reserve space for wrapped coverage notes inside the original fixed panels. */
 .hero .ht{gap:6px}
 .ins{gap:12px}
@@ -80,6 +84,22 @@ header{gap:24px}.brand{gap:18px}.brand img{height:50px}.sub{max-width:660px}.rig
 .overview .card>.sec>.chart{width:100%!important;height:160px!important;flex-shrink:0}
 .overview .card .chart svg{width:100%;height:160px}
 
+.source-alert{font-size:12px;line-height:18px;color:var(--ink-3);white-space:nowrap}
+.source-alert[hidden]{display:none}
+/* Organization ribbons use one reporting note and aligned KPI columns. */
+.detail .hero-id{gap:6px}
+.detail .hero-id h2{font-size:36px;line-height:42px}
+.detail .hero-id>p{font-size:14px;line-height:18px}
+.detail .hero-id .detail-period{font-size:12px;line-height:17px;color:var(--ink-4);min-height:34px}
+.detail .hero .ht{padding-inline:18px;text-align:center}
+.detail .hero .ht .l{height:28px;min-height:28px;flex-shrink:0;display:flex;align-items:flex-end;justify-content:center;font-size:13px;line-height:14px;letter-spacing:0;text-transform:none}
+.detail .hero .ht .v{height:46px;flex-shrink:0;font-size:44px;line-height:46px}
+.detail .hero .ht .v span{line-height:1}
+.detail .hero .ht .d{min-height:32px;font-size:13px;line-height:16px}
+.detail .comparison-label{display:none}
+.detail[data-status=stale] .hero .ht .d,.detail[data-status=error] .hero .ht .d{visibility:hidden}
+.detail .ph h3{font-size:18px;line-height:24px}
+.detail .row2 .ph,.detail .row3 .ph{min-height:24px;flex-shrink:0}
 /* Readable KPI headings, including when the dashboard scales to a laptop screen. */
 .overview .kpis .kpi .l,
 .detail .hero .ht .l,

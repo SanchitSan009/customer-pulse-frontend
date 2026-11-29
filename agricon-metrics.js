@@ -71,6 +71,7 @@
           max: Math.max(1, Math.ceil(Math.max(...values.filter(value => value !== null)) * 1.25)),
           title: 'Weekly median automated invoice-processing function execution time in seconds',
           type: 'line', fmt: value => `${Number(value.toFixed(1))}s`, weeks: labels,
+          dates: weeks.map(week => week.start), splitDates: true, dateLabelStep: 1,
           everyOther: true, series: [{values}]}, '#695DEC');
         let index = 0;
         const points = el.querySelectorAll('circle');

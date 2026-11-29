@@ -31,6 +31,15 @@
       const value = d.metrics[name];
       setValue(`[data-canon-value="${name}"]`, value === null ? '—' : number(value), prefix + coverage + definitions[name], data.stale);
     });
+    all('[data-canon-change]').forEach(el=>{
+      const metric=data.trends?.[el.dataset.canonChange];
+      const delta=metric?.change_percent,valid=typeof delta==='number'&&Number.isFinite(delta);
+      el.textContent=data.stale?'Stale':!valid?'No comparison':`${delta>0?'▲':delta<0?'▼':'→'} ${Math.abs(delta).toFixed(1)}%`;
+      const row=el.parentElement;
+      row.dataset.direction=data.stale||!valid?'unknown':delta>0?'up':delta<0?'down':'flat';
+      row.querySelector('.comparison-label').hidden=data.stale||!valid;
+      row.title=`Current: ${metric?.value??'unavailable'}; previous: ${metric?.previous_value??'unavailable'}. ${data.period?.start}–${data.period?.end} IST compared with ${data.previous_period?.start}–${data.previous_period?.end}. Percentage change; zero or missing baselines have no comparison.`;
+    });
     status.textContent = data.stale ? 'Stale · last successful data' : `Updated ${data.last_updated}`;
     status.title = prefix + coverage;
     document.querySelector('[data-canon-source]').textContent = `${data.period?'Last 4 completed weeks · IST':'All available data'} · ${data.source_label}`;
@@ -95,6 +104,7 @@
   }
 
   function clearCharts(message) {
+    all('[data-canon-change]').forEach(el=>{el.textContent='Unavailable';el.parentElement.querySelector('.comparison-label').hidden=true;el.parentElement.title=message;});
     all('[data-canon-weekly], [data-canon-activity], [data-canon-depth], [data-canon-types]').forEach(el=>{
       const w=Number(el.dataset.width)||684,h=Number(el.dataset.height)||282;
       window.DashboardUI.empty(el);

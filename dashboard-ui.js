@@ -22,6 +22,13 @@
         el.dataset.status=state.status;
         const badge=el.querySelector('.live');
         if(badge) {badge.textContent=sourceStatus(state);badge.setAttribute('aria-label',`${labels[key]} data: ${sourceStatus(state)}`);}
+        const alert=el.querySelector('[data-source-alert]');
+        if(alert){alert.textContent=sourceStatus(state);alert.hidden=!['stale','error'].includes(state.status);}
+        const periodNote=el.querySelector('[data-detail-period]');
+        if(periodNote){
+          const period=state.data?.period;
+          periodNote.textContent=period?`${date(period.start)} – ${date(period.end)} · ${key==='agricon'?'WIB':'IST'} · Changes vs previous 4 weeks`:'Reporting period unavailable';
+        }
       });
 
     });
@@ -29,7 +36,10 @@
     const liveCount=document.querySelector('[data-live-source-count]');
     if(liveCount)liveCount.textContent=`${ready}/3`;
     const header=document.querySelector('header .sub');
-    if(header) header.textContent=source?`${labels[source]} · ${scope(source,states[source]?.data)}`:(window.DashboardSummary?.header || 'All time · Connecting live sources');
+    if(header){
+      const updatedAt=source&&states[source]?.data?.last_updated;
+      header.textContent=source?(updatedAt?`${labels[source]} · Updated ${new Date(updatedAt).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'})} IST`:labels[source]):(window.DashboardSummary?.header || 'All time · Connecting live sources');
+    }
     const health=document.getElementById('sourceHealth');
     if(health)health.innerHTML=Object.entries(states).map(([key,state])=>stateMarkup(key,state)).join('');
     const badge=document.getElementById('connectionSummary');
@@ -72,8 +82,6 @@
     const y=value=>bottom-value/maximum*(bottom-top);
     const tick=value=>Number(value.toPrecision(3)).toString();
     const date=value=>new Date(`${value}T00:00:00Z`);
-    const label=value=>date(value).toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
-    const weekday=value=>date(value).toLocaleDateString('en-GB',{weekday:'short',timeZone:'UTC'});
     const shade=x(Math.max(0,days.length-(weekly?4:7)))-band/2;
     let svg=`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${weekly?'Weekly':'Daily'} median cart-to-order time in minutes; missing ${weekly?'weeks':'days'} have no data point"><rect x="${Math.max(left,shade).toFixed(1)}" y="${top-12}" width="${(right-Math.max(left,shade)+8).toFixed(1)}" height="${bottom-top+12}" rx="8" fill="#fff" opacity="0.045"/>`;
     for(let i=0;i<=Math.round(maximum/step);i++) {
@@ -82,7 +90,6 @@
     }
     const points=days.map((day,i)=>day.median_minutes===null?null:[x(i),y(day.median_minutes)]);
     svg+=`<path d="${points.map((p,i)=>p?`${i&&points[i-1]?'L':'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`:'').join(' ')}" fill="none" stroke="#2dbd7f" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
-    const labelStep=Math.max(2,Math.ceil(64/band));
     days.forEach((day,i)=>{
       const cx=x(i).toFixed(1),p=points[i];
       svg+=`<line x1="${cx}" x2="${cx}" y1="${bottom}" y2="${bottom+4}" stroke="#404651"/>`;
@@ -90,9 +97,10 @@
         svg+=`<circle data-day-index="${i}" cx="${cx}" cy="${p[1].toFixed(1)}" r="3.5" fill="#2dbd7f" stroke="#111216" stroke-width="2"><title>${escape(day.date)}${weekly?' to '+escape(day.end):''}: ${day.median_minutes} min median · ${day.count} completions${day.partial?' · partial week':''}</title></circle>`;
         svg+=`<text data-value-index="${i}" x="${cx}" y="${(p[1]-11).toFixed(1)}" text-anchor="middle" class="tp" font-size="14">${day.median_minutes.toFixed(1)}</text>`;
       } else svg+=`<text data-no-observations="${i}" x="${cx}" y="${(top+bottom)/2}" text-anchor="middle" class="tx" font-size="15">—<title>${escape(day.date)}: no matched completions; no median available</title></text>`;
-      if((i%labelStep===0 && days.length-1-i>=labelStep)||i===days.length-1) {
-        svg+=`<text data-day-index="${i}" x="${cx}" y="200" text-anchor="middle" class="tx" font-size="13">${weekly?'Week of':weekday(day.date)}</text><text data-day-index="${i}" x="${cx}" y="217" text-anchor="middle" class="tx" font-size="13">${label(day.date)}</text>`;
-      }
+      const stamp=date(day.date);
+      // Every point gets the same compact two-line date block. Never skip a
+      // label near the final point: that creates an uneven last interval.
+      svg+=`<text data-day-index="${i}" data-date-row="day" x="${cx}" y="200" text-anchor="middle" class="tx" font-size="13">${stamp.getUTCDate()}</text><text data-day-index="${i}" data-date-row="month" x="${cx}" y="217" text-anchor="middle" class="tx" font-size="13">${stamp.toLocaleDateString('en-GB',{month:'short',timeZone:'UTC'})}</text>`;
     });
     return svg+'</svg>';
   }

@@ -213,7 +213,7 @@ const CUSTOMERS = [
     detail: {
       tiles: [
         ['Orders placed', '—', '', '—', 'piOrders'],
-        ['Repeat customers', '—', '', '—', 'piRepeatOrderers'],
+        ['Repeat/New customers', '—', '', '—', 'piRepeatOrderers'],
         ['Active distributors', '—', '', '—', 'piUsers'],
         ['Successful orders', '—', '', '—', 'piSuccessfulOrders'],
         ['Interactions', '—', '', '—', 'piInteractions']
@@ -253,14 +253,14 @@ const CUSTOMERS = [
         ['Invoice runs', '—', '', '—', 'agriconProcessingRuns'],
         ['Execution success', '—', '%', '—', 'agriconExecutionSuccess']
       ],
-      main:   { title: 'Approval rate per week — FA vs HQ (%)', type: 'line', min: 84, max: 96, fmt: v => v.toFixed(1),
+      main:   { title: 'FA approval / HQ verification (%)', type: 'line', min: 84, max: 96, fmt: v => v.toFixed(1),
                 series: [
                   { name: 'FA approved', values: [88.9,89.4,89.8,90.1,90.3,90.6,90.8,90.7,91.6,92.1,92.6,93.3] },
-                  { name: 'HQ approved', color: '#019EFF', below: true, values: [87.2,87.6,87.9,88.3,88.9,88.6,88.8,88.5,88.4,88.2,87.9,87.9] }
+                  { name: 'HQ verified', color: '#019EFF', below: true, values: [87.2,87.6,87.9,88.3,88.9,88.6,88.8,88.5,88.4,88.2,87.9,87.9] }
                 ] },
       rank:   { title: 'FA rejection reasons', note: '163 rejected', total: 163,
                 rows: [['Amount mismatch',54],['Blurry photo',41],['Duplicate invoice',29],['Missing retailer code',23],['Scheme not eligible',16]] },
-      second: { title: 'Automated invoice processing time (s)', liveMetric: 'agriconProcessing' },
+      second: { title: 'Automated processing time (s)', liveMetric: 'agriconProcessing' },
       insights: [
         ['Awaiting HQ approval', '—'],
         ['Recorded FA rejections', '—'],
@@ -317,7 +317,7 @@ const iconTrend = c => `<svg width="20" height="20" viewBox="0 0 24 24" fill="no
 const liveTag = '<span class="live">Live</span>';
 const typeTag = c => `<span class="type">${c.voice ? ICON_MIC : ICON_CHAT}${c.voice ? 'Voice agent' : 'Chat agent'}</span>`;
 const metricValueAttribute = metric => ({ canonAvgTurns: 'data-canon-value="avg_user_turns"', canonProductsShown: 'data-canon-value="unique_products"', canonComparisonChats: 'data-canon-value="comparison_chats"', canonStoreEnquiries: 'data-canon-value="store_enquiries"', agriconActiveFAs: 'data-agricon-value="active_fas"', agriconProcessingRuns: 'data-agricon-value="processing_runs"', agriconExecutionSuccess: 'data-agricon-value="execution_success"', agriconReviewed: 'data-agricon-value="invoices_reviewed"', agriconFA: 'data-agricon-value="fa_approved"', agriconHQ: 'data-agricon-value="hq_approved"', agriconConversations: 'data-agricon-value="conversations"', piRepeatOrderers: 'data-pi-repeat-orderers-value', piOrders: 'data-pi-orders-value', piInteractions: 'data-pi-interactions-value', piUsers: 'data-pi-users-value', piSuccessfulOrders: 'data-pi-successful-orders-value', canonConversations: 'data-canon-conversations-value' }[metric] || '');
-const metricChangeAttribute = metric => ({ agriconActiveFAs: 'data-agricon-change="active_fas"', agriconProcessingRuns: 'data-agricon-change="processing_runs"', agriconExecutionSuccess: 'data-agricon-change="execution_success"', agriconReviewed: 'data-agricon-change="invoices_reviewed"', agriconFA: 'data-agricon-change="fa_approved"', agriconHQ: 'data-agricon-change="hq_approved"', agriconConversations: 'data-agricon-change="conversations"', piRepeatOrderers: 'data-pi-repeat-orderers-change', piOrders: 'data-pi-orders-change', piInteractions: 'data-pi-interactions-change', piUsers: 'data-pi-users-change', piSuccessfulOrders: 'data-pi-successful-orders-change', canonConversations: 'data-canon-conversations-change' }[metric] || '');
+const metricChangeAttribute = metric => ({ agriconActiveFAs: 'data-agricon-change="active_fas"', agriconProcessingRuns: 'data-agricon-change="processing_runs"', agriconExecutionSuccess: 'data-agricon-change="execution_success"', agriconReviewed: 'data-agricon-change="invoices_reviewed"', agriconFA: 'data-agricon-change="fa_approved"', agriconHQ: 'data-agricon-change="hq_approved"', agriconConversations: 'data-agricon-change="conversations"', piRepeatOrderers: 'data-pi-repeat-orderers-change', piOrders: 'data-pi-orders-change', piInteractions: 'data-pi-interactions-change', piUsers: 'data-pi-users-change', piSuccessfulOrders: 'data-pi-successful-orders-change', canonConversations: 'data-canon-change="conversations"', canonAvgTurns: 'data-canon-change="avg_user_turns"', canonProductsShown: 'data-canon-change="unique_products"', canonComparisonChats: 'data-canon-change="comparison_chats"', canonStoreEnquiries: 'data-canon-change="store_enquiries"' }[metric] || '');
 
 function barPath(x, top, base, w) {
   const r = Math.min(4, (base - top) / 2, w / 2);
@@ -335,7 +335,7 @@ function svgTrend(o, accent) {
   const tone = i => i >= N - WIN ? 'win' : 'pre';
   if (o.loading) return `<svg data-pi-orders-main width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="Loading orders per week"><text x="${w/2}" y="${h/2}" text-anchor="middle" class="tp">Connecting to live data…</text></svg>`;
   if (o.series?.every(series=>series.values.every(value=>value===null))) return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="No observations in this period"><text x="${w/2}" y="${h/2}" text-anchor="middle" class="tp" font-size="13">No observations in this period</text></svg>`;
-  const padX = o.yAxis ? 54 : 8, rightPad = 8, top = 34, bottom = h - (o.bottomPadding ?? (o.weekdays ? 52 : o.yAxis ? 44 : 32));
+  const padX = o.yAxis ? 54 : 8, rightPad = 8, top = 34, bottom = h - (o.bottomPadding ?? (o.weekdays || o.splitDates ? 52 : o.yAxis ? 44 : 32));
   const band = (w - padX - rightPad) / N;
   const x = i => padX + band * (i + 0.5);
   const y = v => bottom - ((v - min) / (max - min)) * (bottom - top);
@@ -372,11 +372,18 @@ function svgTrend(o, accent) {
       });
     });
   }
+  const dateLabelStep = o.dateLabelStep ?? Math.max(labelStep, o.everyOther ? 2 : 1);
   weeks.forEach((wk, i) => {
-    if (i % Math.max(labelStep, o.everyOther ? 2 : 1) !== 0 && i !== N-1) return;
-    if (i !== N-1 && N-1-i < labelStep) return;
+    // Anchor the regular interval to the latest date. Replacing the penultimate
+    // tick with the last date created an oversized gap at the right-hand edge.
+    if ((N - 1 - i) % dateLabelStep !== 0) return;
+    if (o.splitDates) {
+      const stamp = new Date(`${o.dates[i]}T00:00:00Z`);
+      s += `<text data-day-index="${i}" data-date-row="day" x="${x(i).toFixed(1)}" y="${h - 26}" text-anchor="middle" font-size="13" class="tx">${stamp.getUTCDate()}</text><text data-day-index="${i}" data-date-row="month" x="${x(i).toFixed(1)}" y="${h - 9}" text-anchor="middle" font-size="13" class="tx">${stamp.toLocaleDateString('en-GB',{month:'short',timeZone:'UTC'})}</text>`;
+      return;
+    }
     if (o.weekdays) s += `<text x="${x(i).toFixed(1)}" y="${h - 23}" text-anchor="middle" font-size="13" class="tx">${o.weekdays[i]}</text>`;
-    s += `<text x="${x(i).toFixed(1)}" y="${h - 6}" text-anchor="middle" font-size="13" class="tx">${wk}</text>`;
+    s += `<text x="${x(i).toFixed(1)}" y="${h - 6}" text-anchor="middle" font-size="${o.dateLabelSize || 13}" class="tx">${wk}</text>`;
   });
   return s + '</svg>';
 }
@@ -429,12 +436,12 @@ function overviewCard(c) {
         <div class="name"><h2>${c.name}</h2></div>
         <p class="csub">${c.sub}</p>
       </div>
-      <div class="tags">${connected ? liveTag : '<span class="live">No feed</span>'}${typeTag(c)}</div>
+      <span class="source-alert" data-source-alert role="status" hidden></span>
     </div>
     <div class="kpis" style="grid-template-columns:repeat(${c.kpis.length},minmax(0,1fr))">${kpis}</div>
     <div class="sec">
-      <div class="sh"><h3>${c === CUSTOMERS[0] ? 'Orders per week' : c.short === 'Agricon' ? 'Processing time per week (s)' : c.trend.title}</h3><span>${connected ? '12 weeks · last 4 shaded' : 'not connected'}</span></div>
-      ${!connected ? '<div class="chart" style="width:380px;height:124px"><div class="empty-state">No live source connected</div></div>' : c.short === 'Canon' ? '<div class="chart" data-canon-weekly data-width="380" data-height="124" style="width:380px;height:124px"></div>' : c.short === 'Agricon' ? '<div class="chart" data-agricon-processing data-width="380" data-height="124" style="width:380px;height:124px"></div>' : miniTrend(c.trend, c.accent)}
+      <div class="sh"><h3>${c === CUSTOMERS[0] ? 'Orders per week' : 'Chats per week'}</h3></div>
+      ${!connected ? '<div class="chart" style="width:380px;height:124px"><div class="empty-state">No live source connected</div></div>' : c.short === 'Canon' ? '<div class="chart" data-canon-weekly data-width="380" data-height="124" style="width:380px;height:124px"></div>' : c.short === 'Agricon' ? '<div class="chart" data-agricon-chats data-width="380" data-height="124" style="width:380px;height:124px"></div>' : miniTrend(c.trend, c.accent)}
     </div>
     <div class="sec rows-sec">
       <div class="sh"><h3>${c.rowsTitle}</h3><span ${c.short === 'Canon' ? 'data-canon-funnel-note' : c.short === 'Agricon' ? 'data-agricon-pipeline-note' : c === CUSTOMERS[0] ? 'data-pi-funnel-note' : ''}>${c.short === 'Canon' ? '— chats' : c.short === 'Agricon' ? '— reviewed' : connected ? c.rowsNote : 'No live source'}</span></div>
@@ -453,7 +460,7 @@ function overviewPage() {
   return `<section class="page overview" data-accent="#019EFF" data-label="Overview">
     <div class="strip live-summary" data-summary-status="loading">${tiles}
       <div class="spark-tile">
-        <div class="spark-head"><span class="eyebrow">Chats / journeys per week</span><span class="lw">latest week <b data-total-latest>—</b></span></div>
+        <div class="spark-head"><span class="eyebrow">Cumulative chats / journeys</span><span class="lw">total <b data-total-latest>—</b></span></div>
         <div class="chart" data-total-weekly style="width:548px;height:62px"></div>
       </div>
     </div>
@@ -470,7 +477,7 @@ function detailPage(c) {
     <div class="ht">
       <div class="l">${l}</div>
       <div class="v" ${metricValueAttribute(liveMetric)}>${v}${u ? `<span>${u}</span>` : ''}</div>
-      ${liveMetric?.startsWith('canon') ? '' : `<div class="d"><b ${metricChangeAttribute(liveMetric)}>${dl}</b><span class="comparison-label"> vs prior 4 wks</span></div>`}
+      <div class="d"><b ${metricChangeAttribute(liveMetric)}>${dl || '—'}</b><span class="comparison-label"> vs prior 4 wks</span></div>
     </div>`).join('');
 
   const legend = c.short === 'Canon' ? '<span class="note">Last 4 completed weeks · IST</span>' : d.main.series.length > 1
@@ -514,9 +521,9 @@ function detailPage(c) {
   <section class="page detail" style="--a:${c.accent}" data-accent="${c.accent}" data-source="${sourceKey(c)}" data-label="${c.short}">
     <div class="panel hero">
       <div class="hero-id">
-        <div class="nm"><span class="sq"></span><h2>${c.name}</h2></div>
+        <div class="nm"><h2>${c.name}</h2><span class="source-alert" data-source-alert role="status" hidden></span></div>
         <p>${c.sub}</p>
-        <div class="tg">${liveTag}${typeTag(c)}</div>
+        <p class="detail-period" data-detail-period>Reporting period loading…</p>
       </div>
       <div class="htiles" style="grid-template-columns:repeat(${d.tiles.length},minmax(0,1fr))">${tiles}</div>
     </div>
@@ -542,7 +549,7 @@ function detailPage(c) {
         ${second}
       </div>
       <div class="panel">
-        <div class="ph"><h3>What we’re seeing</h3><span class="note">auto-insights</span></div>
+        <div class="ph"><h3>What we’re seeing</h3></div>
         <div class="ins">${insights}</div>
       </div>
     </div>
