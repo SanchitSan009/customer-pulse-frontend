@@ -29,6 +29,17 @@
     const partial=last.partial || end<calendarEnd;
     return `${periodRange({start:records[0].start||records[0].date,end})} · ${records.length}-week trend · Weekly bins · Mon starts · last 4 shaded${partial?' · partial week':''}`;
   }
+  function allTimeKpis(data) {
+    const kpis=data?.all_time_kpis;
+    if(kpis?.scope!=='all_available_data' || !kpis.metrics)return null;
+    if(Object.values(kpis.metrics).some(metric=>!metric || (metric.value!==null &&
+      (typeof metric.value!=='number' || !Number.isFinite(metric.value) || metric.value<0))))return null;
+    const aov=kpis.aov;
+    if(aov && (!Number.isSafeInteger(aov.priced_orders) || !Number.isSafeInteger(aov.total_orders) ||
+      aov.priced_orders<0 || aov.priced_orders>aov.total_orders ||
+      (aov.value_inr!==null && !/^\d+\.\d{2}$/.test(aov.value_inr))))return null;
+    return kpis;
+  }
   function reportingContext(source,state,summary) {
     const data=source?state?.data:summary;
     const status=source?state?.status:summary?.status;
@@ -39,9 +50,9 @@
       :'Awaiting source data';
     const statusLabel={loading:'Refreshing',stale:'Stale snapshot',error:'Unavailable'}[status];
     return {
-      range:source?periodLabel(source,data):'All time',
-      scope:source?`${source==='agricon'?timezone(source)+' · ':''}KPIs & breakdowns · 4 completed weeks`
-        :'Summary totals · Source cards use 4-week windows',
+      range:'All time',
+      scope:source?`${source==='agricon'?timezone(source)+' · ':''}KPIs · Charts keep their labelled periods`
+        :'Summary & KPIs · Charts keep their labelled periods',
       updated:updatedLabel+(statusLabel?' · '+statusLabel:''),
     };
   }
@@ -57,6 +68,8 @@
   function paint() {
     const current = document.querySelector('.page.on');
     const source=current?.dataset.source;
+    const selected=window.DashboardOrgs?.getSelected()||Object.keys(states);
+    const visibleStates=Object.entries(states).filter(([key])=>selected.includes(key));
     Object.entries(states).forEach(([key,state])=>{
       document.querySelectorAll(`[data-source="${key}"]`).forEach(el=>{
         el.dataset.status=state.status;
@@ -64,38 +77,34 @@
         if(badge) {badge.textContent=sourceStatus(state);badge.setAttribute('aria-label',`${labels[key]} data: ${sourceStatus(state)}`);}
         const alert=el.querySelector('[data-source-alert]');
         if(alert){alert.textContent=sourceStatus(state);alert.hidden=!['stale','error'].includes(state.status);}
-        const detailScope=el.querySelector('[data-detail-scope]');
-        if(detailScope){
-          detailScope.textContent='Latest 4 completed weeks';
-          const comparison=el.querySelector('[data-detail-comparison]');
-          if(comparison)comparison.textContent=state.data?.previous_period
-            ?'Compared with '+periodRange(state.data.previous_period)
-            :state.data?'Comparison period unavailable':'Waiting for source data';
-        }
+        const chartPeriod=el.querySelector('[data-detail-chart-period]');
+        if(chartPeriod)chartPeriod.textContent=state.data?.period
+          ?'4-week charts: '+periodRange(state.data.period)
+          :'Waiting for chart period';
       });
 
     });
-    const ready=Object.values(states).filter(s=>s.status==='ready').length;
+    const ready=visibleStates.filter(([,state])=>state.status==='ready').length;
     const liveCount=document.querySelector('[data-live-source-count]');
-    if(liveCount)liveCount.textContent=`${ready}/3`;
+    if(liveCount)liveCount.textContent=`${ready}/${selected.length}`;
     const reporting=reportingContext(source,states[source],window.DashboardSummary);
     for(const [selector,value] of [['header .sub',reporting.updated],['[data-header-period]',reporting.range],['[data-header-scope]',reporting.scope]]){
       const el=document.querySelector(selector);if(el)el.textContent=value;
     }
     const health=document.getElementById('sourceHealth');
-    if(health)health.innerHTML=Object.entries(states).map(([key,state])=>stateMarkup(key,state)).join('');
+    if(health)health.innerHTML=visibleStates.map(([key,state])=>stateMarkup(key,state)).join('');
     const badge=document.getElementById('connectionSummary');
-    if(badge)badge.textContent=source?`${labels[source]} · ${sourceStatus(states[source])}`:`${ready}/3 sources live`;
+    if(badge)badge.textContent=source?`${labels[source]} · ${sourceStatus(states[source])}`:`${ready}/${selected.length} sources live`;
     const context=document.getElementById('dataContext');
     const open=context.querySelector('details')?.open;
       const state=states[source];
       const data=state?.data;
-      const main=source?`${labels[source]} · ${scope(source,data)}`:'All available data · live sources only';
+      const main=source?`${labels[source]} · All-time KPIs · Chart period: ${scope(source,data)}`:selected.length?'All available data · selected organizations':'No organizations selected';
       const updated=data?.last_updated?`Updated ${new Date(data.last_updated).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'})} IST · `:'';
-      const meta=source ? updated+(state.status==='loading'?'Fetching the latest snapshot. Canon can take a few minutes.':state.status==='stale'?'Refresh failed. Showing the last successful snapshot.':state.status==='error'?'Source unavailable. Try refreshing.':'Refreshes every 5 minutes.') : 'All-time totals across connected sources.';
-      const explanation=source==='canon'?'Canon detail KPIs and charts cover sessions first started in the last four completed weeks in IST. Only events inside that period count. Product cards measure recommendations displayed; they do not represent sales. The overview card uses this same period.':source==='agricon'?'KPIs use the last four completed weeks in Jakarta time. FA approval is approved / reviewed. HQ verification is latest verified / FA approved, including pending. Processing time measures automated function execution, not human review.':'PI KPIs use the last four completed Monday–Sunday weeks in IST and compare with the preceding four completed weeks. Orders and cart-view-to-order timing show 12 completed weekly bins, with the latest four highlighted. An unavailable value means the source does not support that metric.';
-      const busy=source?state.status==='loading':Object.values(states).some(s=>s.status==='loading');
-      context.innerHTML=`<div class="context-copy"><strong>${escape(main)}</strong><div class="context-meta" role="status">${escape(meta)}</div></div><div class="context-actions"><details ${open?'open':''}><summary>About the data</summary><p>${escape(source?explanation:'Landing-page totals use all available source data. PI contributes journeys rather than verified chat sessions. Source cards use their reporting periods and 12-week trends; only the summary strip uses all-time totals.')}${state?.error?'<br>'+escape(state.error):''}</p></details><button class="refresh-button" type="button" ${busy?'disabled':''}>${busy?'Refreshing…':'Refresh data'}</button></div>`;
+      const meta=source ? updated+(state.status==='loading'?'Fetching the latest snapshot. Canon can take a few minutes.':state.status==='stale'?'Refresh failed. Showing the last successful snapshot.':state.status==='error'?'Source unavailable. Try refreshing.':'Refreshes every 5 minutes.') : 'All-time totals across connected sources. Selected: '+(selected.map(key=>labels[key]).join(', ')||'none')+'.';
+      const explanation=source==='canon'?'Headline KPIs use all available source history. Activity, depth and product breakdowns retain the four-week chart period; the overview weekly trend retains twelve weeks. Product cards measure displayed recommendations, not sales.':source==='agricon'?'Headline KPIs use all available source history. Review and rejection charts retain four completed weeks in Jakarta time; approval and processing trends retain twelve weeks. Processing time measures automated function execution, not human review.':'Headline KPIs use all available source history. Repeat/New customers retains its four-week definition. The order funnel and state breakdown retain four weeks; orders and cart-view-to-order timing retain twelve weekly bins.';
+      const busy=source?state.status==='loading':visibleStates.some(([,state])=>state.status==='loading');
+      context.innerHTML=`<div class="context-copy"><strong>${escape(main)}</strong><div class="context-meta" role="status">${escape(meta)}</div></div><div class="context-actions"><details ${open?'open':''}><summary>About the data</summary><p>${escape(source?explanation:'Landing-page totals use all available source data. PI contributes journeys rather than verified chat sessions. Source KPIs use all available history; chart periods remain four or twelve weeks as labelled.')}${state?.error?'<br>'+escape(state.error):''}</p></details><button class="refresh-button" type="button" ${busy?'disabled':''}>${busy?'Refreshing…':'Refresh data'}</button></div>`;
       context.querySelector('button').addEventListener('click',()=>window.dispatchEvent(new CustomEvent('dashboard:refresh',{detail:{source:source||'all'}})));
     document.querySelectorAll('.ht .d,.kpi .d').forEach(el=>{
       const b=el.querySelector('b'), suffix=el.querySelector('.comparison-label');
@@ -103,7 +112,7 @@
       if(!suffix.dataset.original) suffix.dataset.original=suffix.textContent;
       const text=b.textContent.trim();
       if(text==='—') b.textContent=el.parentElement.querySelector('.v')?.textContent.trim()==='—'?'Not available':'No comparison';
-      suffix.hidden=['—','No comparison','Not available','Unavailable','Stale'].includes(text);
+      suffix.hidden=['','—','No comparison','Not available','Unavailable','Stale','All time','Stale · all time','All-time unavailable'].includes(text);
     });
   }
 
@@ -214,9 +223,10 @@
     svg+=`<text x="${cx}" y="${cy+1}" text-anchor="middle" font-size="42" class="tw">${percent.toFixed(1)}%</text><text x="${cx}" y="${cy+29}" text-anchor="middle" font-size="14" class="tp">sent 2+ messages</text><text x="279" y="26" font-size="14" class="tp">Customer messages per chat</text><text x="342" y="277" text-anchor="middle" font-size="15" class="tp">Each chat appears once · ${escape((depth.scope_label||'All available data').replace(' · IST',''))}</text></svg>`;
     el.innerHTML=svg;
   }
-  window.DashboardUI={periodRange,periodLabel,periodBasis,weeklyScope,reportingContext,report,chartWidth,cartTimeChart,funnel,categories,empty,activityHeatmap,conversationDepth,topCanonRows};
+  window.DashboardUI={periodRange,periodLabel,periodBasis,weeklyScope,allTimeKpis,reportingContext,report,chartWidth,cartTimeChart,funnel,categories,empty,activityHeatmap,conversationDepth,topCanonRows};
   window.addEventListener('dashboard:pagechange',paint);
   window.addEventListener('dashboard:summary',paint);
+  window.addEventListener('dashboard:orgchange',paint);
   let resizeTimer;
   window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>window.dispatchEvent(new CustomEvent('dashboard:resize')),150);});
   document.querySelectorAll('[data-canon-weekly],[data-canon-activity],[data-canon-depth],[data-agricon-processing],[data-agricon-approval-chart],[data-canon-funnel],[data-agricon-funnel],[data-canon-printers],[data-canon-types],[data-agricon-rejections]').forEach(el=>{if(!el.children.length)el.innerHTML='<div class="empty-state">Connecting to live data…</div>';});

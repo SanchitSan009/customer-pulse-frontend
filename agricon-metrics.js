@@ -115,29 +115,19 @@
 
   function render(data) {
     window.DashboardUI?.report('agricon', data);
+    const kpis=window.DashboardUI.allTimeKpis(data);
     for (const name of names) {
-      const metric = data.metrics[name];
-      const description = `${metric.definition} Source: ${data.source_label}. ${data.period.start} to ${data.period.end} · Asia/Jakarta. ` +
-        `Previous period: ${data.previous_period.start} to ${data.previous_period.end}. ` +
-        `FA decisions: ${data.counts.fa_decisions}; approved: ${data.counts.fa_approved_count}; ` +
-        `HQ verified: ${data.counts.hq_verified_count}; pending: ${data.counts.hq_pending_count}; disapproved: ${data.counts.hq_disapproved_count}. ` +
-        (name === 'execution_success' ? `Processing runs: ${data.counts.processing_successful_count} successful, ${data.counts.processing_failed_count} failed, ${data.counts.processing_completed_count} completed; ${data.counts.processing_noncompleted_count} other statuses excluded. ` : '') +
-        `FA-rejected/HQ-verified conflicts excluded from HQ numerator: ${data.counts.rejected_but_hq_verified}. ` +
-        `Excluded user rows without session IDs: ${data.excluded_rows.missing_user_session_ids}. FA user rows without ERP account IDs: ${data.excluded_rows.missing_fa_account_ids}. ` +
-        `Updated ${data.last_updated}.${data.stale ? ' Stale: ' + data.refresh_error : ''}`;
+      const metric=kpis?.metrics[name], value=metric?.value;
+      const description=`All available source history. ${metric?.definition||'All-time KPI unavailable.'} Source: ${data.source_label}. Updated ${data.last_updated}.${data.stale?' Stale snapshot.':''}`;
       all(`[data-agricon-value="${name}"]`).forEach(el => {
-        el.firstChild.textContent = metric.value === null ? '—' : countNames.includes(name)
-          ? new Intl.NumberFormat('en-US').format(metric.value) : metric.value.toFixed(1);
-        const unit = el.querySelector('span');
-        if (unit) unit.hidden = metric.value === null;
-        el.title = description;
+        el.firstChild.textContent=value==null?'—':countNames.includes(name)?number(value):value.toFixed(1);
+        const unit=el.querySelector('span');if(unit)unit.hidden=value==null;
+        el.title=description;
       });
       all(`[data-agricon-change="${name}"]`).forEach(el => {
-        const delta = metric.change;
-        el.textContent = data.stale ? 'Stale' : delta === null ? '—' :
-          `${delta > 0 ? '▲' : delta < 0 ? '▼' : '→'} ${Math.abs(delta).toFixed(1)}${metric.change_unit === 'points' ? ' pts' : '%'}`;
-        el.parentElement.lastChild.textContent = data.stale ? ' · last successful data' : ' vs prior 4 wks';
-        el.parentElement.title = description;
+        el.textContent=!kpis?'Unavailable':data.stale?'Stale':'';
+        const suffix=el.parentElement.querySelector('.comparison-label');if(suffix)suffix.hidden=true;
+        el.parentElement.title=description;
       });
     }
     renderCharts(data);

@@ -171,6 +171,15 @@ svg text{font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-variant-numer
         <div class="header-period-range" data-header-period>Connecting…</div>
         <div class="header-period-meta" data-header-scope>Awaiting source data</div>
       </div>
+      <div class="org-picker" id="orgPicker">
+        <button class="org-picker-toggle" id="orgPickerToggle" type="button" aria-label="Choose organizations" aria-expanded="false" aria-controls="orgPickerPanel" title="Choose organizations">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <div class="org-picker-panel" id="orgPickerPanel" hidden>
+          <fieldset><legend>Organizations</legend><p>Choose what appears across the dashboard.</p><div id="orgOptions"></div></fieldset>
+          <div class="org-picker-footer"><span id="orgSelectionCount" role="status"></span><button id="orgSelectAll" type="button">Show all</button></div>
+        </div>
+      </div>
     </div>
   </header>
   <div id="dataContext" class="data-context" aria-label="Data source and reporting period"></div>
@@ -464,6 +473,7 @@ function overviewPage() {
       </div>
     </div>
     <div class="cards">${CUSTOMERS.map(overviewCard).join('')}</div>
+    <div class="org-empty" id="orgEmpty" hidden><h2>No organizations selected</h2><p>Choose organizations from the menu to show their data.</p><button type="button" id="orgEmptyChoose">Choose organizations</button></div>
   </section>`;
 }
 
@@ -476,7 +486,7 @@ function detailPage(c) {
     <div class="ht">
       <div class="l">${l}</div>
       <div class="v" ${metricValueAttribute(liveMetric)}>${v}${u ? `<span>${u}</span>` : ''}</div>
-      <div class="d"><b ${metricChangeAttribute(liveMetric)}>${dl || '—'}</b><span ${liveMetric === 'piAOV' ? 'data-pi-aov-coverage' : 'class="comparison-label"'}>${liveMetric === 'piAOV' ? '' : ' vs prior 4 wks'}</span></div>
+      <div class="d"><b ${metricChangeAttribute(liveMetric)}>${dl || '—'}</b><span ${liveMetric === 'piAOV' ? 'data-pi-aov-coverage' : 'class="comparison-label"'}>${liveMetric === 'piAOV' ? '' : ' vs prior 4 wks'}</span>${liveMetric === 'piRepeatOrderers' ? '<span class="held-kpi-scope">4-week window</span>' : ''}</div>
     </div>`).join('');
 
   const legend = c.short === 'Canon' ? '<span class="bin-label">Hourly · 4 weeks</span>' : d.main.series.length > 1
@@ -523,8 +533,7 @@ function detailPage(c) {
         <div class="nm"><h2>${c.name}</h2><span class="source-alert" data-source-alert role="status" hidden></span></div>
         <p>${c.sub}</p>
         <div class="reporting-period hero-reporting">
-          <strong class="period-heading" data-detail-scope>Latest 4 weeks</strong>
-          <p class="period-basis" data-detail-comparison>Waiting for source data</p>
+          <p class="period-basis" data-detail-chart-period>Waiting for source data</p>
         </div>
       </div>
       <div class="htiles" style="grid-template-columns:repeat(${d.tiles.length},minmax(0,1fr))">${tiles}</div>
@@ -571,11 +580,72 @@ pager.innerHTML = pages.map((p, i) =>
 const tabs = [...pager.querySelectorAll('.tab')];
 
 const pageNames = ['overview','pi','agricon','canon'];
+const orgKeys = pageNames.slice(1);
+const orgStorageKey = 'customer-pulse:organizations:v1';
+function parseOrganizations(value) {
+  try {
+    const parsed = JSON.parse(value);
+    if (Array.isArray(parsed) && parsed.every(key => orgKeys.includes(key))) return orgKeys.filter(key => parsed.includes(key));
+  } catch (_) {}
+  return [...orgKeys];
+}
+let selectedOrganizations;
+try { selectedOrganizations = parseOrganizations(localStorage.getItem(orgStorageKey)); }
+catch (_) { selectedOrganizations = [...orgKeys]; }
+const orgPicker = document.getElementById('orgPicker');
+const orgToggle = document.getElementById('orgPickerToggle');
+const orgPanel = document.getElementById('orgPickerPanel');
+const orgOptions = document.getElementById('orgOptions');
+orgOptions.innerHTML = pages.slice(1).map((page,i) => `<label class="org-option"><input type="checkbox" value="${orgKeys[i]}"><span class="org-color" style="background:${page.dataset.accent}"></span><span>${page.dataset.label}</span></label>`).join('');
+const orgInputs = [...orgOptions.querySelectorAll('input')];
+const availablePages = () => pages.map((page,i) => i).filter(i => i === 0 || selectedOrganizations.includes(pageNames[i]));
 let cur = 0;
 let rotationStarted = performance.now();
+function toggleOrgPicker(open, focus = false) {
+  orgPanel.hidden = !open;
+  orgToggle.setAttribute('aria-expanded', String(open));
+  rotationStarted = performance.now();
+  if (focus) (open ? orgInputs[0] : orgToggle).focus();
+}
+function applyOrganizations(keys, persist = true) {
+  if (!Array.isArray(keys) || keys.some(key => !orgKeys.includes(key))) return;
+  selectedOrganizations = orgKeys.filter(key => keys.includes(key));
+  if (persist) {
+    try { localStorage.setItem(orgStorageKey, JSON.stringify(selectedOrganizations)); } catch (_) {}
+  }
+  pages.forEach((page,i) => {
+    const hidden = i > 0 && !selectedOrganizations.includes(pageNames[i]);
+    page.hidden = hidden;
+    tabs[i].hidden = hidden;
+  });
+  document.querySelectorAll('.overview .card[data-source]').forEach(card => { card.hidden = !selectedOrganizations.includes(card.dataset.source); });
+  const cards = document.querySelector('.overview .cards');
+  cards.hidden = selectedOrganizations.length === 0;
+  cards.style.gridTemplateColumns = `repeat(${Math.max(1,selectedOrganizations.length)},minmax(0,1fr))`;
+  document.getElementById('orgEmpty').hidden = selectedOrganizations.length > 0;
+  orgInputs.forEach(input => { input.checked = selectedOrganizations.includes(input.value); });
+  document.getElementById('orgSelectionCount').textContent = `${selectedOrganizations.length} of ${orgKeys.length} selected`;
+  document.getElementById('orgSelectAll').disabled = selectedOrganizations.length === orgKeys.length;
+  // All views read this same state; a hidden detail page must never stay active.
+  const activeTabHidden = tabs[cur].hidden;
+  const focusHiddenTab = activeTabHidden && pager.contains(document.activeElement);
+  show(activeTabHidden ? 0 : cur);
+  if (focusHiddenTab) tabs[0].focus();
+  window.dispatchEvent(new CustomEvent('dashboard:orgchange', {detail:{selected:[...selectedOrganizations]}}));
+}
+window.DashboardOrgs = {getSelected:() => [...selectedOrganizations], setSelected:keys => applyOrganizations(keys)};
+orgToggle.addEventListener('click', () => toggleOrgPicker(orgPanel.hidden));
+orgOptions.addEventListener('change', () => applyOrganizations(orgInputs.filter(input => input.checked).map(input => input.value)));
+document.getElementById('orgSelectAll').addEventListener('click', () => applyOrganizations(orgKeys));
+document.getElementById('orgEmptyChoose').addEventListener('click', e => { e.stopPropagation(); toggleOrgPicker(true, true); });
+document.addEventListener('click', e => { if (!orgPanel.hidden && !orgPicker.contains(e.target)) toggleOrgPicker(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !orgPanel.hidden) { e.preventDefault(); toggleOrgPicker(false, true); } });
+document.addEventListener('focusin', e => { if (!orgPanel.hidden && !orgPicker.contains(e.target)) toggleOrgPicker(false); });
+window.addEventListener('storage', e => { if (e.key === orgStorageKey || e.key === null) applyOrganizations(parseOrganizations(e.newValue), false); });
 function show(i, updateURL = true) {
   rotationStarted = performance.now();
-  cur = (i + pages.length) % pages.length;
+  const next = (i + pages.length) % pages.length;
+  cur = availablePages().includes(next) ? next : 0;
   pages.forEach((p,j) => { p.classList.toggle('on',j === cur); p.inert = j !== cur; p.id = 'page-' + pageNames[j]; });
   tabs.forEach((t,j) => {
     t.classList.toggle('on',j === cur);
@@ -587,16 +657,24 @@ function show(i, updateURL = true) {
   window.dispatchEvent(new CustomEvent('dashboard:pagechange'));
 }
 function frame(now) {
+  const visible = availablePages();
+  if (!orgPanel.hidden || visible.length === 1) {
+    rotationStarted = now;
+    tabs[cur].querySelector('b').style.width = '0%';
+    requestAnimationFrame(frame);
+    return;
+  }
   const elapsed = now - rotationStarted;
   tabs[cur].querySelector('b').style.width = Math.min(100, elapsed / DWELL_MS * 100) + '%';
-  if (elapsed >= DWELL_MS) show(cur + 1);
+  if (elapsed >= DWELL_MS) show(visible[(visible.indexOf(cur) + 1) % visible.length]);
   requestAnimationFrame(frame);
 }
 tabs.forEach(t => t.addEventListener('click',()=>show(+t.dataset.i)));
 pager.addEventListener('keydown',e => {
   if (!['ArrowRight','ArrowLeft','Home','End'].includes(e.key)) return;
   e.preventDefault();
-  show(e.key === 'Home' ? 0 : e.key === 'End' ? pages.length-1 : cur + (e.key === 'ArrowRight' ? 1 : -1));
+  const visible = availablePages(), index = visible.indexOf(cur);
+  show(e.key === 'Home' ? 0 : e.key === 'End' ? visible.at(-1) : visible[(index + (e.key === 'ArrowRight' ? 1 : -1) + visible.length) % visible.length]);
   tabs[cur].focus();
 });
 window.addEventListener('popstate',()=>show(pageFromURL(),false));
@@ -611,7 +689,9 @@ function fit() {
   document.getElementById('stage').style.setProperty('--s', scale);
 }
 fit(); window.addEventListener('resize', fit);
-show(pageFromURL(), false);
+const initialPage = pageFromURL();
+applyOrganizations(selectedOrganizations, false);
+show(initialPage);
 requestAnimationFrame(frame);
 </script>
 <script src="./api-client.js" defer></script>

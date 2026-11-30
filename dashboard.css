@@ -134,3 +134,25 @@ header{height:76px;gap:24px}.brand{gap:18px}.brand img{height:50px}.sub{max-widt
 .overview .kpis{padding-bottom:12px}
 .live-summary .tile .n{font-size:13px;color:var(--ink-2)}
 .detail .ph .note{font-size:16px;color:var(--ink-3)}
+
+.held-kpi-scope{display:block;font-size:12px;line-height:16px;color:var(--ink-3)}
+
+/* One organization selection controls cards, totals, detail pages and navigation. */
+#stage [hidden]{display:none!important}
+header{position:relative;z-index:10}
+.org-picker{position:relative;flex-shrink:0}
+.org-picker-toggle{display:flex;align-items:center;justify-content:center;width:48px;height:48px;padding:0;border:1px solid var(--line-2);border-radius:12px;background:var(--surface);color:var(--ink-2);cursor:pointer}
+.org-picker-toggle:hover,.org-picker-toggle[aria-expanded=true]{background:var(--surface-2);border-color:var(--ink-4);color:var(--ink)}
+.org-picker-panel{position:absolute;right:0;top:calc(100% + 16px);width:350px;padding:24px;background:var(--surface-2);border:1px solid var(--line-2);border-radius:18px;box-shadow:0 18px 60px #0009}
+.org-picker-panel fieldset{border:0;padding:0;margin:0;min-width:0}
+.org-picker-panel legend{padding:0;font-size:22px;font-weight:700}
+.org-picker-panel p{margin:8px 0 18px;color:var(--ink-3);font-size:15px;line-height:22px}
+.org-option{display:flex;align-items:center;gap:12px;padding:14px 10px;border-radius:10px;font-size:17px;font-weight:500;cursor:pointer}
+.org-option:hover{background:var(--chip)}
+.org-option input{width:20px;height:20px;margin:0;accent-color:var(--blue);cursor:pointer}
+.org-color{width:9px;height:9px;border-radius:50%}
+.org-picker-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:18px;padding-top:18px;border-top:1px solid var(--line-2);font-size:14px;color:var(--ink-3)}
+.org-picker-footer button,.org-empty button{border:1px solid var(--line-2);border-radius:8px;padding:8px 12px;background:var(--chip);color:var(--ink);font:inherit;cursor:pointer}
+.org-picker-footer button:disabled{opacity:.45;cursor:default}
+.org-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;border:1px dashed var(--line-2);border-radius:22px;color:var(--ink-3);font-size:18px;text-align:center}
+.org-empty h2{font-size:28px;color:var(--ink)}

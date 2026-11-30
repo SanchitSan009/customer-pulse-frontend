@@ -10,6 +10,28 @@
   });
   const weekLabel=day=>new Date(day+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
   window.DashboardSummary={header:'All time · Connecting live sources',status:'loading'};
+  function selectedSummary(data){
+    const selected=window.DashboardOrgs?.getSelected();
+    if(!selected || data.sources.every(source=>selected.includes(source.key)))return data;
+    const sources=data.sources.filter(source=>selected.includes(source.key));
+    const metrics=Object.fromEntries(Object.entries(data.metrics).map(([key,metric])=>{
+      if(key==='agents'){
+        const live=sources.filter(source=>source.status==='live');
+        return [key,{...metric,value:live.length,chat:live.filter(source=>source.kind!=='voice').length,
+          voice:live.filter(source=>source.kind==='voice').length,configured:sources.length}];
+      }
+      const contributors=Object.fromEntries(Object.entries(metric.contributors||{}).filter(([key])=>selected.includes(key)));
+      const parts=Object.values(contributors);
+      return [key,{...metric,contributors,value:parts.every(count)?parts.reduce((sum,n)=>sum+n,0):null}];
+    }));
+    const weekly=selected.length?data.weekly.map(row=>{
+      const parts=selected.map(key=>row.by_source?.[key]);
+      return {...row,value:parts.every(count)?parts.reduce((sum,n)=>sum+n,0):null};
+    }):[];
+    return {...data,sources,metrics,weekly,
+      overview:Object.fromEntries(Object.entries(data.overview).filter(([key])=>selected.includes(key))),
+      stale:sources.some(source=>source.status==='stale'),complete:sources.every(source=>source.status!=='unavailable')};
+  }
   function rows(card,selector,stages){
     const base=stages[0]?.count;
     card.querySelectorAll(selector).forEach((el,i)=>{
@@ -31,23 +53,15 @@
       fmt:value=>field==='median_seconds'?Number(value.toFixed(1))+'s':number(value),series:[{values}]},accent);
     el.title='12 calendar weeks · '+title+'. Last 4 reporting weeks highlighted; missing durations leave gaps.';
   }
-  const trendKeys={piOrders:'orders',piInteractions:'interactions',agriconConversations:'conversations',
-    agriconActiveFAs:'active_fas',agriconProcessingRuns:'processing_runs',
-    canonAvgTurns:'avg_user_turns',canonProductsShown:'unique_products'};
   function renderTrends(card,data,source){
+    const kpis=window.DashboardUI.allTimeKpis(data);
     card.querySelectorAll('[data-overview-kpi]').forEach(kpi=>{
-      const metric=data.trends?.[trendKeys[kpi.dataset.overviewKpi]],row=kpi.querySelector('[data-overview-trend]');
+      const row=kpi.querySelector('[data-overview-trend]');
       if(!row)return;
-      const label=row.querySelector('b'),suffix=row.querySelector('.comparison-label');
-      const delta=metric?.change_percent;
-      const valid=typeof delta==='number'&&Number.isFinite(delta);
-      const stale=source.status==='stale';
-      row.dataset.direction=stale||!valid?'unknown':delta>0?'up':delta<0?'down':'flat';
-      label.textContent=stale?'Stale':!valid?'No comparison':`${delta>0?'▲':delta<0?'▼':'→'} ${Math.abs(delta).toFixed(1)}%`;
-      suffix.textContent='vs prior 4 wks';suffix.hidden=stale||!valid;
-      row.title=`${data.period.start} to ${data.period.end}. Previous: ${data.previous_period?.start||'unavailable'} to ${data.previous_period?.end||'unavailable'}. `+
-        (metric?`Current ${metric.value??'unavailable'}; previous ${metric.previous_value??'unavailable'}. `:'')+
-        (stale?'Last successful snapshot.':valid?'Percentage change against the prior period.':'No comparable prior value; a zero or missing baseline has no percentage change.');
+      row.dataset.direction='unknown';
+      row.querySelector('b').textContent=!kpis?'Unavailable':source.status==='stale'?'Stale':'';
+      row.querySelector('.comparison-label').hidden=true;
+      row.title='All available source history. Period comparisons are not applied to all-time totals.';
     });
   }
   function renderCards(data){
@@ -68,8 +82,9 @@
         const p=card.querySelector('.insight p');if(p)p.textContent='Source unavailable. No totals inferred.';
         continue;
       }
+      const kpis=window.DashboardUI.allTimeKpis(d), metrics=kpis?.metrics;
       if(source.key==='pi'){
-        write(card,'[data-pi-orders-value]',d.orders);write(card,'[data-pi-interactions-value]',d.interactions);
+        write(card,'[data-pi-orders-value]',metrics?.orders?.value);write(card,'[data-pi-interactions-value]',metrics?.interactions?.value);
         trend(card.querySelector('[data-pi-orders-mini]'),d.weekly_orders,'count','#2DBD7F','Orders per week','bar',160);
         rows(card,'[data-pi-funnel-row]',d.funnel.stages);
         write(card,'[data-pi-funnel-note]',null);
@@ -77,26 +92,32 @@
         const p=card.querySelector('[data-pi-product-insight]');
         if(p)p.textContent=d.funnel.available?`${number(d.funnel.product_enquiries)} product-enquiry journeys.`:'Journey data unavailable.';
       }else if(source.key==='agricon'){
-        for(const name of ['conversations','active_fas','processing_runs'])write(card,`[data-agricon-value="${name}"]`,d[name]);
+        for(const name of ['conversations','active_fas','processing_runs'])write(card,`[data-agricon-value="${name}"]`,metrics?.[name]?.value);
         trend(card.querySelector('[data-agricon-chats]'),d.weekly_conversations,'count','#695DEC','Chats per week','line',160,'agricon');
         rows(card,'[data-agricon-pipeline]',d.pipeline.map(count=>({count})));
         const note=card.querySelector('[data-agricon-pipeline-note]');if(note)note.textContent=number(d.pipeline[0])+' reviewed';
         const p=card.querySelector('[data-agricon-overview-insight]');if(p)p.textContent=`Awaiting HQ: ${number(d.hq_pending)} · Posted to ERP: ${number(d.pipeline[3])}`;
       }else{
-        write(card,'[data-canon-value="avg_user_turns"]',d.metrics.avg_user_turns);write(card,'[data-canon-value="unique_products"]',d.metrics.unique_products);
+        write(card,'[data-canon-value="avg_user_turns"]',metrics?.avg_user_turns?.value);write(card,'[data-canon-value="unique_products"]',metrics?.unique_products?.value);
         trend(card.querySelector('[data-canon-weekly]'),d.weekly,'started','#EF4444','Chats per week','line',160,'canon');
         rows(card,'[data-canon-funnel-row]',d.funnel.stages);
         const note=card.querySelector('[data-canon-funnel-note]');if(note)note.textContent=number(d.total)+' chats';
         const p=card.querySelector('[data-canon-overview-insight]');if(p)p.textContent=`${number(d.funnel.stages[2].count)} chats received product cards.`;
       }
       renderTrends(card,d,source);
-      card.querySelectorAll('.kpi .v,.rows,.insight p,[data-pi-funnel-note],[data-agricon-pipeline-note],[data-canon-funnel-note]').forEach(el=>{el.title=card.title;});
+      card.querySelectorAll('.kpi .v').forEach(el=>{el.title=kpis?'All available source history · '+source.label:'All-time KPI unavailable';});
+      card.querySelectorAll('.rows,.insight p,[data-pi-funnel-note],[data-agricon-pipeline-note],[data-canon-funnel-note]').forEach(el=>{el.title=card.title;});
     }
   }
   function renderWeekly(data){
     const el=one('[data-total-weekly]'),latest=one('[data-total-latest]');
     const records=data.weekly.slice(-12);
     const periodNote=one('[data-total-period]');
+    if(!data.sources.length){
+      latest.textContent='—';el.innerHTML='<span class="summary-unavailable">No organizations selected</span>';el.title='';
+      if(periodNote){periodNote.textContent='Select organizations to see weekly activity';periodNote.title='';}
+      return;
+    }
     if(periodNote){
       const scope=window.DashboardUI.weeklyScope(records,{timezone:'IST',through:data.last_updated?.slice(0,10)});
       periodNote.textContent=scope.split(' · ')[0]+' · 12-week trend';
@@ -119,8 +140,9 @@
     el.title='Chats / journeys started in each of the latest 12 calendar weeks in IST. Last 4 weeks highlighted. Undated starts are excluded.';
   }
   function render(data){
+    data=selectedSummary(data);
     Object.assign(window.DashboardSummary,{last_updated:data.last_updated,status:data.stale?'stale':data.complete?'ready':'error'});
-    window.DashboardSummary.header='All time · '+data.sources.filter(s=>s.status!=='unavailable').length+'/3 connected sources'+(data.stale?' · Stale snapshot':'');
+    window.DashboardSummary.header='All time · '+data.sources.filter(s=>s.status!=='unavailable').length+'/'+data.sources.length+' connected sources'+(data.stale?' · Stale snapshot':'');
     window.dispatchEvent(new CustomEvent('dashboard:summary'));
     const strip=one('.live-summary');strip.dataset.summaryStatus=data.stale?'stale':data.complete?'ready':'incomplete';
     for(const [key,metric] of Object.entries(data.metrics)){
@@ -128,7 +150,7 @@
       el.textContent=metric.value==null?'—':number(metric.value);
       const contributors=Object.keys(metric.contributors||{});
       const stale=data.sources.some(source=>contributors.includes(source.key)&&source.status==='stale');
-      note.textContent=key==='agents'?`Now · ${metric.chat} chat · ${metric.voice} voice`:metric.value==null?'Unavailable':stale?'Stale · all time':'All time';
+      note.textContent=key==='agents'?`Now · ${metric.chat} chat · ${metric.voice} voice`:metric.value==null?'Unavailable':stale?'Stale':'';
       el.closest('.tile').title=metric.definition+(metric.contributors?' Contributions: '+JSON.stringify(metric.contributors):'');
     }
     renderCards(data);renderWeekly(data);
@@ -152,7 +174,7 @@
       const response=await window.DashboardAPI.fetch('/api/dashboard/summary',{cache:'no-store',signal:controller.signal});
       const data=await response.json();if(!response.ok)throw Error(data.error||'Live totals unavailable');validate(data);render(data);lastGood=data;
     }catch(error){
-      if(lastGood)render({...lastGood,stale:true,sources:lastGood.sources.map(source=>({...source,status:source.status==='unavailable'?'unavailable':'stale'}))});
+      if(lastGood){lastGood={...lastGood,stale:true,sources:lastGood.sources.map(source=>({...source,status:source.status==='unavailable'?'unavailable':'stale'}))};render(lastGood);}
       else{
         window.DashboardSummary.status='error';window.DashboardSummary.header='All time · Live summary unavailable';window.dispatchEvent(new CustomEvent('dashboard:summary'));
         document.querySelectorAll('[data-total-note]').forEach(el=>el.textContent='Unavailable');
@@ -162,6 +184,7 @@
   }
   window.addEventListener('dashboard:pagechange',()=>{if(lastGood)renderCards(lastGood);});
   window.addEventListener('dashboard:resize',()=>{if(lastGood)renderCards(lastGood);});
+  window.addEventListener('dashboard:orgchange',()=>{if(lastGood)render(lastGood);});
   window.addEventListener('dashboard:refresh',()=>setTimeout(load,1000));
   load();
 })();

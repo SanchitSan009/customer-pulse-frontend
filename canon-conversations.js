@@ -25,20 +25,20 @@
     const d = data.discovery;
     const prefix = `${data.stale ? 'Stale: ' + data.refresh_error + '. ' : ''}${data.period?`${data.period.start} to ${data.period.end} IST · Last 4 completed weeks`:'All available data'} · ${data.source_label}. Updated ${data.last_updated}. `;
     const coverage = `${data.source_rows} source rows; ${data.excluded_rows.missing_user_session_ids} user rows without session IDs; ${data.invalid_user_timestamps} invalid user timestamps. `;
-    const definitions = d.definitions;
-    setValue('[data-canon-conversations-value]', number(data.value), prefix + coverage + data.definition, data.stale);
+    const kpis=window.DashboardUI.allTimeKpis(data), metrics=kpis?.metrics;
+    const allTimePrefix=`All available source history · ${data.source_label}. Updated ${data.last_updated}. ${data.stale?'Stale snapshot. ':''}`;
+    setValue('[data-canon-conversations-value]',metrics?.conversations?.value==null?'—':number(metrics.conversations.value),
+      allTimePrefix+(metrics?.conversations?.definition||'All-time KPI unavailable.'),data.stale);
     names.forEach(name => {
-      const value = d.metrics[name];
-      setValue(`[data-canon-value="${name}"]`, value === null ? '—' : number(value), prefix + coverage + definitions[name], data.stale);
+      const metric=metrics?.[name];
+      setValue(`[data-canon-value="${name}"]`,metric?.value==null?'—':number(metric.value),
+        allTimePrefix+(metric?.definition||'All-time KPI unavailable.'),data.stale);
     });
     all('[data-canon-change]').forEach(el=>{
-      const metric=data.trends?.[el.dataset.canonChange];
-      const delta=metric?.change_percent,valid=typeof delta==='number'&&Number.isFinite(delta);
-      el.textContent=data.stale?'Stale':!valid?'No comparison':`${delta>0?'▲':delta<0?'▼':'→'} ${Math.abs(delta).toFixed(1)}%`;
-      const row=el.parentElement;
-      row.dataset.direction=data.stale||!valid?'unknown':delta>0?'up':delta<0?'down':'flat';
-      row.querySelector('.comparison-label').hidden=data.stale||!valid;
-      row.title=`Current: ${metric?.value??'unavailable'}; previous: ${metric?.previous_value??'unavailable'}. ${data.period?.start}–${data.period?.end} IST compared with ${data.previous_period?.start}–${data.previous_period?.end}. Percentage change; zero or missing baselines have no comparison.`;
+      el.textContent=!kpis?'Unavailable':data.stale?'Stale':'';
+      const row=el.parentElement;row.dataset.direction='unknown';
+      row.querySelector('.comparison-label').hidden=true;
+      row.title=allTimePrefix+'Period comparisons are not applied to all-time totals.';
     });
     status.textContent = data.stale ? 'Stale · last successful data' : `Updated ${data.last_updated}`;
     status.title = prefix + coverage;

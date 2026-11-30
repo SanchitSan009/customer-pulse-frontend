@@ -149,30 +149,31 @@
     renderFunnel(data, metadata);
     renderStates(data, metadata);
     renderCartTime(data, metadata);
-    set('[data-pi-interactions-value]', format(data.interactions.count));
-    set('[data-pi-interactions-change]', data.stale ? 'Stale' : delta(data.interactions.change_percent));
-    title('[data-pi-interactions-value], [data-pi-interactions-change]', `${data.interactions.definition} ${metadata} Rows without message IDs: ${data.interactions.missing_message_ids}.`);
+    if (orders.count !== null) drawOrders(orders.trend_weekly);
+    title('[data-pi-orders-mini], [data-pi-orders-main]', `${orders.definition} ${metadata}`);
+    const kpis=window.DashboardUI.allTimeKpis(data), metrics=kpis?.metrics;
+    const kpiStatus=!kpis?'Unavailable':data.stale?'Stale':'';
+    for(const [name,prefix] of [['orders','orders'],['users','users'],['interactions','interactions']]){
+      const metric=metrics?.[name], value=metric?.value;
+      set(`[data-pi-${prefix}-value]`,value==null?'—':format(value));
+      set(`[data-pi-${prefix}-change]`,kpiStatus);
+      title(`[data-pi-${prefix}-value], [data-pi-${prefix}-change]`,
+        `All available source history. ${metric?.definition||'All-time KPI unavailable.'} Updated ${updated}.${data.stale?' Stale snapshot.':''}`);
+    }
     const customers = data.customer_split;
     set('[data-pi-repeat-orderers-value]', `${format(customers.repeat)}/${format(customers.new)}`);
     set('[data-pi-repeat-orderers-change]', data.stale ? 'Stale' : `${delta(customers.repeat_change_percent)} / ${delta(customers.new_change_percent)}`);
     title('[data-pi-repeat-orderers-value], [data-pi-repeat-orderers-change]', `${customers.definition} ${metadata} Repeat: ${format(customers.repeat)}; New: ${format(customers.new)}; Total: ${format(customers.total)}. Trends are Repeat / New versus the prior period. Excluded source rows: ${data.excluded_rows.missing_inbound_customer_ids} without customer IDs; ${data.excluded_rows.invalid_inbound_timestamps} with unreadable inbound timestamps.`);
-    set('[data-pi-users-value]', format(data.value));
-    set('[data-pi-users-change]', data.stale ? 'Stale' : delta(data.change_percent));
-    title('[data-pi-users-value], [data-pi-users-change]', `Distinct inbound customer IDs; distributor identity is not verified. ${metadata}`);
-    set('[data-pi-orders-value]', orders.count === null ? '—' : format(orders.count));
-    set('[data-pi-orders-change]', data.stale ? 'Stale' : delta(orders.change_percent));
-    title('[data-pi-orders-value], [data-pi-orders-change]', `${orders.definition} ${orders.coverage.first_confirmation_dates} orders use first-confirmation dates. ${metadata}`);
-    if (orders.count !== null) drawOrders(orders.trend_weekly);
-    const aov = orders.aov;
+    const aov = kpis?.aov;
     const money = new Intl.NumberFormat('en-IN', {style:'currency',currency:'INR',notation:'compact',maximumFractionDigits:2});
-    set('[data-pi-aov-value]', aov.value_inr === null ? '—' : money.format(Number(aov.value_inr)));
-    set('[data-pi-aov-change]', data.stale ? 'Stale' : !aov.available ? 'Unavailable' : aov.value_inr === null ? 'No priced orders' : aov.change_percent === null ? 'No comparison' : delta(aov.change_percent));
+    set('[data-pi-aov-value]', aov?.value_inr == null ? '—' : money.format(Number(aov.value_inr)));
+    set('[data-pi-aov-change]', !aov?'Unavailable':data.stale?'Stale':!aov.available?'Unavailable':aov.value_inr===null?'No priced orders':'');
     all('[data-pi-aov-change]').forEach(el => {
       const suffix = el.parentElement.querySelector('[data-pi-aov-coverage]');
-      if (suffix) { suffix.textContent = ` · ${format(aov.priced_orders)}/${format(aov.total_orders)} orders priced`; suffix.hidden = false; }
+      if (suffix) { suffix.textContent = aov?`${el.textContent?' · ':''}${format(aov.priced_orders)}/${format(aov.total_orders)} orders priced`:''; suffix.hidden = !aov; }
     });
-    title('[data-pi-aov-value], [data-pi-aov-change], [data-pi-aov-coverage]', `${aov.definition} ${metadata} Estimated AOV: INR ${aov.value_inr ?? 'unavailable'}. Coverage: ${aov.priced_orders}/${aov.total_orders} orders; previous: ${aov.previous_priced_orders}/${aov.previous_total_orders}. Unpriced: ${JSON.stringify(aov.unpriced_reasons)}. Comparison is versus the prior reporting period. ${aov.reason || ''}`);
-    title('[data-pi-orders-mini], [data-pi-orders-main]', `${orders.definition} ${metadata}`);
+    title('[data-pi-aov-value], [data-pi-aov-change], [data-pi-aov-coverage]',
+      aov?`All available source history. ${aov.definition} Updated ${updated}. Estimated AOV: INR ${aov.value_inr ?? 'unavailable'}. Coverage: ${aov.priced_orders}/${aov.total_orders} orders. Unpriced: ${JSON.stringify(aov.unpriced_reasons)}. ${aov.reason || ''}`:'All-time estimated AOV unavailable.');
   }
 
   function validate(data) {
