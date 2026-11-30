@@ -22,12 +22,12 @@
     // Twelve calendar weeks; the final four match the KPI reporting window.
     all('[data-pi-orders-mini]').forEach(el => {
       el.outerHTML = miniTrend({ title: 'Orders per week', liveMetric: 'piOrders',
-        type: 'bar', values, weeks: labels, shadeCount: 4, max: maximum, fmt: String }, '#2DBD7F');
+        type: 'bar', values, weeks: labels, periodLabel: window.DashboardUI.weeklyScope(weeks,{source:'pi'}), shadeCount: 4, max: maximum, fmt: String }, '#2DBD7F');
     });
     all('[data-pi-orders-main]').forEach(el => {
       el.outerHTML = svgTrend({ title: 'Orders per week', liveMetric: 'piOrders',
         type: 'bar', w: window.DashboardUI.chartWidth(el,984), h: 282, labelSize: 15, series: [{ values }],
-        weeks: labels, shadeCount: 4, max: maximum, fmt: String }, '#2DBD7F');
+        weeks: labels, periodLabel: window.DashboardUI.weeklyScope(weeks,{source:'pi'}), shadeCount: 4, max: maximum, fmt: String }, '#2DBD7F');
     });
   }
 
@@ -37,15 +37,16 @@
     const samples = weeks.reduce((total, week) => total + week.count, 0);
     all('[data-pi-cart-time]').forEach(el => {
       el.innerHTML = window.DashboardUI.cartTimeChart(weeks.map(week=>({...week,date:week.start})), window.DashboardUI.chartWidth(el,526), {weekly:true});
-      el.title = `${metric.definition} ${metadata} Matched completions: ${samples}. ` + weeks.map(week => `${week.start} to ${week.end}: ${week.count} completions; ${week.median_minutes === null ? 'no median' : `${week.median_minutes} min`}`).join('; ');
+      el.title = `${metric.definition} ${metadata} Matched checkout batches: ${samples}. Coverage: ${JSON.stringify(metric.coverage)}. ` + weeks.map(week => `${week.start} to ${week.end}: ${week.count} completions; ${week.median_minutes === null ? 'no median' : `${week.median_minutes} min`}`).join('; ');
     });
-    set('[data-pi-cart-time-note]', `${data.stale ? 'Stale · ' : ''}${!metric.available ? 'Unavailable' : !samples ? 'No matched completions' : 'Weekly median · last 4 highlighted'}`);
+    set('[data-pi-cart-time-note]', `${data.stale ? 'Stale · ' : ''}${!metric.available ? 'Unavailable' : !samples ? 'No matched completions' : 'Weekly median'}`);
   }
 
   function unavailable(message) {
     window.DashboardUI?.report('pi', {state:'error',error:message});
     all('[data-pi-cart-time]').forEach(el => { window.DashboardUI.empty(el); el.title = message; });
     set('[data-pi-cart-time-note]', 'Unavailable');
+    set('[data-pi-aov-coverage]', '');
     clearFunnel(message);
     clearStates(message);
     set('[data-pi-interactions-value]', '—');
@@ -54,9 +55,9 @@
     set('[data-pi-repeat-orderers-value]', '—');
     set('[data-pi-repeat-orderers-change]', 'Unavailable');
     title('[data-pi-repeat-orderers-value], [data-pi-repeat-orderers-change]', message);
-    set('[data-pi-orders-value], [data-pi-users-value], [data-pi-successful-orders-value]', '—');
-    set('[data-pi-orders-change], [data-pi-users-change], [data-pi-successful-orders-change]', 'Unavailable');
-    title('[data-pi-orders-value], [data-pi-users-value], [data-pi-successful-orders-value]', message);
+    set('[data-pi-orders-value], [data-pi-users-value], [data-pi-aov-value]', '—');
+    set('[data-pi-orders-change], [data-pi-users-change], [data-pi-aov-change]', 'Unavailable');
+    title('[data-pi-orders-value], [data-pi-users-value], [data-pi-aov-value]', message);
     all('[data-pi-orders-mini], [data-pi-orders-main]').forEach(el => {
       window.DashboardUI.empty(el);
       el.setAttribute('aria-label', message);
@@ -144,7 +145,7 @@
     window.DashboardUI?.report('pi', data);
     const orders = data.orders;
     const updated = new Date(data.last_updated).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
-    const metadata = `${data.period.start} to ${data.period.end} IST, including the current partial week. Comparison: ${data.previous_period.start} to ${data.previous_period.end} IST. Updated ${updated} IST.${data.stale ? ` Stale: ${data.refresh_error}` : ''}`;
+    const metadata = `${data.period.start} to ${data.period.end} IST. Comparison: ${data.previous_period.start} to ${data.previous_period.end} IST. Updated ${updated} IST.${data.stale ? ` Stale: ${data.refresh_error}` : ''}`;
     renderFunnel(data, metadata);
     renderStates(data, metadata);
     renderCartTime(data, metadata);
@@ -162,14 +163,15 @@
     set('[data-pi-orders-change]', data.stale ? 'Stale' : delta(orders.change_percent));
     title('[data-pi-orders-value], [data-pi-orders-change]', `${orders.definition} ${orders.coverage.first_confirmation_dates} orders use first-confirmation dates. ${metadata}`);
     if (orders.count !== null) drawOrders(orders.trend_weekly);
-    const successful = orders.successful_orders;
-    set('[data-pi-successful-orders-value]', successful.count === null ? '—' : format(successful.count));
-    set('[data-pi-successful-orders-change]', data.stale ? 'Stale' : successful.unknown ? 'Incomplete' : delta(successful.change_percent));
-    all('[data-pi-successful-orders-change]').forEach(el => {
-      const suffix = el.parentElement.querySelector('.comparison-label');
-      if (suffix) suffix.textContent = successful.unknown ? ` · ${successful.known}/${successful.total} matched` : ' vs prior 4 wks';
+    const aov = orders.aov;
+    const money = new Intl.NumberFormat('en-IN', {style:'currency',currency:'INR',notation:'compact',maximumFractionDigits:2});
+    set('[data-pi-aov-value]', aov.value_inr === null ? '—' : money.format(Number(aov.value_inr)));
+    set('[data-pi-aov-change]', data.stale ? 'Stale' : !aov.available ? 'Unavailable' : aov.value_inr === null ? 'No priced orders' : aov.change_percent === null ? 'No comparison' : delta(aov.change_percent));
+    all('[data-pi-aov-change]').forEach(el => {
+      const suffix = el.parentElement.querySelector('[data-pi-aov-coverage]');
+      if (suffix) { suffix.textContent = ` · ${format(aov.priced_orders)}/${format(aov.total_orders)} orders priced`; suffix.hidden = false; }
     });
-    title('[data-pi-successful-orders-value], [data-pi-successful-orders-change]', `${successful.definition} ${metadata} Verified successful subset: ${successful.verified_count}. Current status coverage: ${successful.known}/${successful.total}. Unknown: ${successful.unknown}; previous cohort unknown: ${successful.previous_unknown}. Breakdown: ${JSON.stringify(successful.by_status)}.`);
+    title('[data-pi-aov-value], [data-pi-aov-change], [data-pi-aov-coverage]', `${aov.definition} ${metadata} Estimated AOV: INR ${aov.value_inr ?? 'unavailable'}. Coverage: ${aov.priced_orders}/${aov.total_orders} orders; previous: ${aov.previous_priced_orders}/${aov.previous_total_orders}. Unpriced: ${JSON.stringify(aov.unpriced_reasons)}. Comparison is versus the prior reporting period. ${aov.reason || ''}`);
     title('[data-pi-orders-mini], [data-pi-orders-main]', `${orders.definition} ${metadata}`);
   }
 
@@ -182,13 +184,12 @@
         customers.repeat + customers.new !== customers.total || customers.total !== data.value ||
         customers.previous_repeat + customers.previous_new !== data.previous_value) throw new Error('PI customer split does not reconcile.');
     const orders = data.orders;
-    const successful = orders.successful_orders;
-    if (!successful || !Number.isSafeInteger(successful.total) || successful.total < 0 ||
-        !Number.isSafeInteger(successful.unknown) || successful.unknown < 0 || successful.unknown > successful.total ||
-        successful.known + successful.unknown !== successful.total ||
-        (orders.count !== null && successful.total !== orders.count) ||
-        (successful.count !== null && (!Number.isSafeInteger(successful.count) || successful.count < 0 || successful.count > successful.known)) ||
-        Object.values(successful.by_status || {}).reduce((sum, count) => sum + count, 0) !== successful.total) throw new Error('Invalid PI successful-order coverage.');
+    const aov = orders.aov;
+    if (!aov || [aov.priced_orders,aov.total_orders,aov.unpriced_orders,aov.previous_priced_orders,aov.previous_total_orders]
+        .some(value=>!Number.isSafeInteger(value)||value<0) ||
+        aov.priced_orders+aov.unpriced_orders!==aov.total_orders ||
+        (orders.count!==null&&aov.total_orders!==orders.count) || aov.previous_priced_orders>aov.previous_total_orders ||
+        (aov.value_inr===null ? aov.priced_orders!==0 : aov.priced_orders===0||!/^\d+\.\d{2}$/.test(aov.value_inr))) throw new Error('Invalid PI estimated-AOV coverage.');
     if (!orders.by_state || (orders.by_state.available &&
         (!Array.isArray(orders.by_state.rows) || orders.by_state.total !== orders.count ||
          orders.by_state.rows.some(row => typeof row.state !== 'string' || !Number.isSafeInteger(row.count) || row.count <= 0) ||

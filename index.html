@@ -36,12 +36,6 @@ h1{font-size:30px;line-height:36px;font-weight:700;letter-spacing:-.01em}
 .paused{display:none;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
 .is-paused .paused{display:inline}
 .chip{display:inline-flex;align-items:center;height:36px;padding:0 16px;border-radius:999px;border:1px solid var(--line-2);color:var(--ink-3);font-size:14px;font-weight:600;letter-spacing:.02em;white-space:nowrap}
-.clock{text-align:right}
-.clock .t{font-size:32px;line-height:36px;font-weight:700;font-variant-numeric:tabular-nums}
-.clock .t small{font-size:16px;font-weight:500;color:var(--ink-3);margin-left:6px}
-.clock .d{font-size:15px;line-height:20px;color:var(--ink-3);margin-top:2px;white-space:nowrap}
-
-
 /* ---------- pages ---------- */
 #pages{position:relative;flex:1;min-height:0}
 .page{position:absolute;inset:0;opacity:0;visibility:hidden;transform:translateY(14px);transition:opacity .7s ease,transform .7s ease,visibility 0s linear .7s}
@@ -167,14 +161,15 @@ svg text{font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-variant-numer
       <div class="vr"></div>
       <div>
         <h1>Agent Foundry · Customer Pulse</h1>
-        <p class="sub">Customer operations and product discovery</p>
+        <p class="sub">Awaiting source data</p>
       </div>
     </div>
     <div class="right">
       <nav class="pager" id="pager" aria-label="Dashboard pages"></nav>
-      <div class="clock">
-        <div class="t"><span id="clockTime">--:--</span><small>IST</small></div>
-        <div class="d" id="clockDate"></div>
+      <div class="header-period" aria-label="Reporting period">
+        <div class="header-period-label">Reporting period</div>
+        <div class="header-period-range" data-header-period>Connecting…</div>
+        <div class="header-period-meta" data-header-scope>Awaiting source data</div>
       </div>
     </div>
   </header>
@@ -215,12 +210,12 @@ const CUSTOMERS = [
         ['Orders placed', '—', '', '—', 'piOrders'],
         ['Repeat/New customers', '—', '', '—', 'piRepeatOrderers'],
         ['Active distributors', '—', '', '—', 'piUsers'],
-        ['Successful orders', '—', '', '—', 'piSuccessfulOrders'],
+        ['Est. AOV', '—', '', '—', 'piAOV'],
         ['Interactions', '—', '', '—', 'piInteractions']
       ],
       main:   { title: 'Orders per week', type: 'bar', liveMetric: 'piOrders', loading: true, series: [] },
       rank:   { title: 'Orders by state', note: '— orders', total: 0, rows: [] },
-      second: { title: 'Cart-to-order time (min)', type: 'line', liveMetric: 'piCartTime' },
+      second: { title: 'Cart view-to-order (min)', type: 'line', liveMetric: 'piCartTime' },
       insights: [
         ['Product enquiries', 'Loading…'],
         ['Direct order submissions', 'Loading…'],
@@ -294,7 +289,7 @@ const CUSTOMERS = [
       ],
       main: { title: 'When customers start chats', series: [] },
       rank: { title: 'Most shown printers', note: 'All available data', rows: [], total: 1 },
-      second: { title: 'Printer types shown', liveMetric: 'canonTypes' },
+      second: { title: 'Top 5 printer types shown', liveMetric: 'canonTypes' },
       insights: [
         ['Discovery reach', '—'],
         ['Most shown printer', '—'],
@@ -316,8 +311,8 @@ const ICON_MIC  = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" s
 const iconTrend = c => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>`;
 const liveTag = '<span class="live">Live</span>';
 const typeTag = c => `<span class="type">${c.voice ? ICON_MIC : ICON_CHAT}${c.voice ? 'Voice agent' : 'Chat agent'}</span>`;
-const metricValueAttribute = metric => ({ canonAvgTurns: 'data-canon-value="avg_user_turns"', canonProductsShown: 'data-canon-value="unique_products"', canonComparisonChats: 'data-canon-value="comparison_chats"', canonStoreEnquiries: 'data-canon-value="store_enquiries"', agriconActiveFAs: 'data-agricon-value="active_fas"', agriconProcessingRuns: 'data-agricon-value="processing_runs"', agriconExecutionSuccess: 'data-agricon-value="execution_success"', agriconReviewed: 'data-agricon-value="invoices_reviewed"', agriconFA: 'data-agricon-value="fa_approved"', agriconHQ: 'data-agricon-value="hq_approved"', agriconConversations: 'data-agricon-value="conversations"', piRepeatOrderers: 'data-pi-repeat-orderers-value', piOrders: 'data-pi-orders-value', piInteractions: 'data-pi-interactions-value', piUsers: 'data-pi-users-value', piSuccessfulOrders: 'data-pi-successful-orders-value', canonConversations: 'data-canon-conversations-value' }[metric] || '');
-const metricChangeAttribute = metric => ({ agriconActiveFAs: 'data-agricon-change="active_fas"', agriconProcessingRuns: 'data-agricon-change="processing_runs"', agriconExecutionSuccess: 'data-agricon-change="execution_success"', agriconReviewed: 'data-agricon-change="invoices_reviewed"', agriconFA: 'data-agricon-change="fa_approved"', agriconHQ: 'data-agricon-change="hq_approved"', agriconConversations: 'data-agricon-change="conversations"', piRepeatOrderers: 'data-pi-repeat-orderers-change', piOrders: 'data-pi-orders-change', piInteractions: 'data-pi-interactions-change', piUsers: 'data-pi-users-change', piSuccessfulOrders: 'data-pi-successful-orders-change', canonConversations: 'data-canon-change="conversations"', canonAvgTurns: 'data-canon-change="avg_user_turns"', canonProductsShown: 'data-canon-change="unique_products"', canonComparisonChats: 'data-canon-change="comparison_chats"', canonStoreEnquiries: 'data-canon-change="store_enquiries"' }[metric] || '');
+const metricValueAttribute = metric => ({ canonAvgTurns: 'data-canon-value="avg_user_turns"', canonProductsShown: 'data-canon-value="unique_products"', canonComparisonChats: 'data-canon-value="comparison_chats"', canonStoreEnquiries: 'data-canon-value="store_enquiries"', agriconActiveFAs: 'data-agricon-value="active_fas"', agriconProcessingRuns: 'data-agricon-value="processing_runs"', agriconExecutionSuccess: 'data-agricon-value="execution_success"', agriconReviewed: 'data-agricon-value="invoices_reviewed"', agriconFA: 'data-agricon-value="fa_approved"', agriconHQ: 'data-agricon-value="hq_approved"', agriconConversations: 'data-agricon-value="conversations"', piRepeatOrderers: 'data-pi-repeat-orderers-value', piOrders: 'data-pi-orders-value', piInteractions: 'data-pi-interactions-value', piUsers: 'data-pi-users-value', piAOV: 'data-pi-aov-value', canonConversations: 'data-canon-conversations-value' }[metric] || '');
+const metricChangeAttribute = metric => ({ agriconActiveFAs: 'data-agricon-change="active_fas"', agriconProcessingRuns: 'data-agricon-change="processing_runs"', agriconExecutionSuccess: 'data-agricon-change="execution_success"', agriconReviewed: 'data-agricon-change="invoices_reviewed"', agriconFA: 'data-agricon-change="fa_approved"', agriconHQ: 'data-agricon-change="hq_approved"', agriconConversations: 'data-agricon-change="conversations"', piRepeatOrderers: 'data-pi-repeat-orderers-change', piOrders: 'data-pi-orders-change', piInteractions: 'data-pi-interactions-change', piUsers: 'data-pi-users-change', piAOV: 'data-pi-aov-change', canonConversations: 'data-canon-change="conversations"', canonAvgTurns: 'data-canon-change="avg_user_turns"', canonProductsShown: 'data-canon-change="unique_products"', canonComparisonChats: 'data-canon-change="comparison_chats"', canonStoreEnquiries: 'data-canon-change="store_enquiries"' }[metric] || '');
 
 function barPath(x, top, base, w) {
   const r = Math.min(4, (base - top) / 2, w / 2);
@@ -335,13 +330,17 @@ function svgTrend(o, accent) {
   const tone = i => i >= N - WIN ? 'win' : 'pre';
   if (o.loading) return `<svg data-pi-orders-main width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="Loading orders per week"><text x="${w/2}" y="${h/2}" text-anchor="middle" class="tp">Connecting to live data…</text></svg>`;
   if (o.series?.every(series=>series.values.every(value=>value===null))) return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="No observations in this period"><text x="${w/2}" y="${h/2}" text-anchor="middle" class="tp" font-size="13">No observations in this period</text></svg>`;
-  const padX = o.yAxis ? 54 : 8, rightPad = 8, top = 34, bottom = h - (o.bottomPadding ?? (o.weekdays || o.splitDates ? 52 : o.yAxis ? 44 : 32));
+  const padX = o.yAxis ? 54 : 8, rightPad = 8, top = o.periodLabel ? 50 : 34, bottom = h - (o.bottomPadding ?? (o.weekdays || o.splitDates ? 52 : o.yAxis ? 44 : 32));
   const band = (w - padX - rightPad) / N;
   const x = i => padX + band * (i + 0.5);
   const y = v => bottom - ((v - min) / (max - min)) * (bottom - top);
   const ls = Math.max(12, o.labelSize || 15);
   const labelStep = Math.max(1, Math.ceil(64 / band));
-  let s = `<svg ${o.liveMetric ? 'data-pi-orders-main' : ''} width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${o.title}, ${weeks[0]} to ${weeks[N - 1]}">`;
+  let s = `<svg ${o.liveMetric ? 'data-pi-orders-main' : ''} width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${o.title}, ${o.periodLabel || weeks[0]+' to '+weeks[N - 1]}">`;
+  if(o.periodLabel) {
+    const range=o.periodLabel.split(' · ')[0];
+    s += `<text x="8" y="22" font-size="18" class="period-text">${range}</text><text x="${w-8}" y="22" text-anchor="end" font-size="18" class="period-heading-svg">${N}-week trend</text><title>${o.periodLabel}</title>`;
+  }
   s += `<rect x="${(padX + band * (N - WIN)).toFixed(1)}" y="0" width="${(band * WIN).toFixed(1)}" height="${bottom + 6}" rx="8" fill="#FFFFFF" opacity="0.045"/>`;
   if (o.yAxis) {
     [0, 25, 50, 75, 100].forEach(value => {
@@ -432,11 +431,11 @@ function overviewCard(c) {
   return `
   <article class="card" data-source="${sourceKey(c)}" style="--a:${c.accent}">
     <div class="ch">
-      <div style="min-width:0">
+      <div class="source-identity">
         <div class="name"><h2>${c.name}</h2></div>
         <p class="csub">${c.sub}</p>
+        <span class="source-alert" data-source-alert role="status" hidden></span>
       </div>
-      <span class="source-alert" data-source-alert role="status" hidden></span>
     </div>
     <div class="kpis" style="grid-template-columns:repeat(${c.kpis.length},minmax(0,1fr))">${kpis}</div>
     <div class="sec">
@@ -449,7 +448,6 @@ function overviewCard(c) {
     </div>
     <div class="card-footer">
       <div class="insight">${iconTrend(c.accent)}<p ${c.short === 'Canon' ? 'data-canon-overview-insight' : c === CUSTOMERS[0] ? 'data-pi-product-insight' : c.short === 'Agricon' ? 'data-agricon-overview-insight' : ''}>${connected ? c.insight : 'No live source connected. Demo values are excluded from this page.'}</p></div>
-      ${connected ? '<p class="card-period" data-overview-period>Reporting period loading…</p>' : ''}
     </div>
   </article>`;
 }
@@ -460,8 +458,9 @@ function overviewPage() {
   return `<section class="page overview" data-accent="#019EFF" data-label="Overview">
     <div class="strip live-summary" data-summary-status="loading">${tiles}
       <div class="spark-tile">
-        <div class="spark-head"><span class="eyebrow">Cumulative chats / journeys</span><span class="lw">total <b data-total-latest>—</b></span></div>
+        <div class="spark-head"><span class="eyebrow">Chats / journeys per week</span><span class="lw">latest week <b data-total-latest>—</b></span></div>
         <div class="chart" data-total-weekly style="width:548px;height:62px"></div>
+        <p class="summary-period" data-total-period>Weekly period loading…</p>
       </div>
     </div>
     <div class="cards">${CUSTOMERS.map(overviewCard).join('')}</div>
@@ -477,12 +476,12 @@ function detailPage(c) {
     <div class="ht">
       <div class="l">${l}</div>
       <div class="v" ${metricValueAttribute(liveMetric)}>${v}${u ? `<span>${u}</span>` : ''}</div>
-      <div class="d"><b ${metricChangeAttribute(liveMetric)}>${dl || '—'}</b><span class="comparison-label"> vs prior 4 wks</span></div>
+      <div class="d"><b ${metricChangeAttribute(liveMetric)}>${dl || '—'}</b><span ${liveMetric === 'piAOV' ? 'data-pi-aov-coverage' : 'class="comparison-label"'}>${liveMetric === 'piAOV' ? '' : ' vs prior 4 wks'}</span></div>
     </div>`).join('');
 
-  const legend = c.short === 'Canon' ? '<span class="note">Last 4 completed weeks · IST</span>' : d.main.series.length > 1
+  const legend = c.short === 'Canon' ? '<span class="bin-label">Hourly · 4 weeks</span>' : d.main.series.length > 1
     ? `<div class="legend">${d.main.series.map(se => `<span><i style="background:${se.color || c.accent}"></i>${se.name}</span>`).join('')}</div>`
-    : `<span class="note">12 weeks · last 4 shaded</span>`;
+    : `<span class="note">Monday bins · last 4 shaded</span>`;
   const main = c.short === 'Canon'
     ? '<div data-canon-activity data-width="984" data-height="282" style="width:984px;height:282px;flex-shrink:0"></div>'
     : c.short === 'Agricon' 
@@ -512,7 +511,7 @@ function detailPage(c) {
     : d.second.type === 'columns'
     ? svgColumns(Object.assign({ w: 526, h: 226 }, d.second), c.accent)
     : svgTrend(Object.assign({ w: 526, h: 226, labelSize: 14, everyOther: true }, d.second), c.accent);
-  const secondNote = d.second.liveMetric === 'canonTypes' ? 'Chats · may overlap' : d.second.liveMetric === 'agriconProcessing' ? 'Weekly median' : d.second.liveMetric === 'piCartTime' ? 'Weekly median · last 4 highlighted' : d.second.type === 'columns' ? 'last 4 weeks' : '12 weeks · last 4 shaded';
+  const secondNote = d.second.liveMetric === 'canonTypes' ? 'Chats · may overlap' : d.second.liveMetric === 'agriconProcessing' ? 'Weekly median' : d.second.liveMetric === 'piCartTime' ? 'Weekly median' : d.second.type === 'columns' ? 'last 4 weeks' : '12 weeks · last 4 shaded';
 
   const insights = d.insights.map(([h, p], i) => `
     <div class="ii"><span class="num">${i + 1}</span><div><h4>${h}</h4><p ${c.short === 'Canon' ? `data-canon-insight="${i}"` : c.short === 'Agricon' ? `data-agricon-insight="${i}"` : c === CUSTOMERS[0] ? `data-pi-funnel-insight="${i}"` : ''}>${p}</p></div></div>`).join('');
@@ -523,7 +522,10 @@ function detailPage(c) {
       <div class="hero-id">
         <div class="nm"><h2>${c.name}</h2><span class="source-alert" data-source-alert role="status" hidden></span></div>
         <p>${c.sub}</p>
-        <p class="detail-period" data-detail-period>Reporting period loading…</p>
+        <div class="reporting-period hero-reporting">
+          <strong class="period-heading" data-detail-scope>Latest 4 weeks</strong>
+          <p class="period-basis" data-detail-comparison>Waiting for source data</p>
+        </div>
       </div>
       <div class="htiles" style="grid-template-columns:repeat(${d.tiles.length},minmax(0,1fr))">${tiles}</div>
     </div>
@@ -531,7 +533,6 @@ function detailPage(c) {
       <div class="panel">
         <div class="ph"><h3>${d.main.title}</h3>${legend}</div>
         ${main}
-        ${c.short === 'Agricon' ? '<p class="chart-caption">12 completed weeks · last 4 shaded. FA: approved / reviewed. HQ: verified / FA approved, including pending.</p>' : c.short === 'Canon' ? '<p class="chart-caption">Distinct chats by start day and hour in IST · all available data.</p>' : ''}
       </div>
       <div class="panel">
         <div class="ph"><h3>${c.short === 'Canon' ? 'Conversation depth' : c.rowsTitle}</h3><span class="note" ${c.short === 'Canon' ? 'data-canon-depth-note' : c.short === 'Agricon' ? 'data-agricon-pipeline-note' : c === CUSTOMERS[0] ? 'data-pi-funnel-note' : ''}>${c.short === 'Canon' ? '— chats' : c.short === 'Agricon' ? '— reviewed' : c.rowsNote}</span></div>
@@ -557,7 +558,7 @@ function detailPage(c) {
 }
 
 /* =====================================================================
-   ROTATION, CLOCK, FIT-TO-SCREEN
+   ROTATION AND FIT-TO-SCREEN
    ===================================================================== */
 const pagesEl = document.getElementById('pages');
 pagesEl.innerHTML = overviewPage() + CUSTOMERS.map(detailPage).join('');
@@ -605,11 +606,6 @@ function pageFromURL() {
   return named >= 0 ? named : /^\d+$/.test(value) && Number(value) < pages.length ? Number(value) : 0;
 }
 
-function tick() {
-  const now = new Date();
-  document.getElementById('clockTime').textContent = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
-  document.getElementById('clockDate').textContent = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
-}
 function fit() {
   const scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
   document.getElementById('stage').style.setProperty('--s', scale);
@@ -617,7 +613,6 @@ function fit() {
 fit(); window.addEventListener('resize', fit);
 show(pageFromURL(), false);
 requestAnimationFrame(frame);
-tick(); setInterval(tick, 30000);
 </script>
 <script src="./api-client.js" defer></script>
 <script src="./dashboard-ui.js" defer></script>

@@ -79,19 +79,20 @@
       el.innerHTML = svgTrend({w,h,labelSize:w<500?10:15,min:0,bottomPadding:w<500?32:64,
         max:Math.max(1,Math.ceil(Math.max(...d.weekly.map(week=>week.searched))*1.25)),
         title:'Discovery chats per week',type:'line',fmt:value=>number(value),weeks:labels,
-        everyOther:w<500,series},accent);
-      el.title = `${prefix}${d.weekly[0].start} to ${d.weekly[11].end} IST. Twelve complete weeks; last four shaded. Counts are user-started session cohorts with sequential searches and matches. KPI totals cover all available data.`;
+        periodLabel:window.DashboardUI.weeklyScope(d.weekly,{source:'canon'}),everyOther:w<500,series},accent);
+      el.title = `${prefix}${d.weekly[0].start} to ${d.weekly[11].end} IST. Twelve complete weeks; last four shaded. Counts are user-started session cohorts with sequential searches and matches. KPI totals cover the four-week reporting period.`;
     });
     all('[data-canon-printers-note]').forEach(el=>{el.textContent=`${number(d.sessions_with_cards)} chats with cards`;el.title=prefix;});
     all('[data-canon-printers]').forEach(el=>{
-      const maximum=Math.max(1,...d.top_printers.map(row=>row.sessions));
-      el.innerHTML=d.top_printers.map(row=>`<div class="rk"><span class="rl" title="${escape(row.name)}">${escape(row.name)}</span><div class="rt"><div class="rf" style="width:${row.sessions/maximum*100}%;background:${accent}"></div></div><span class="rv"><b>${number(row.sessions)}</b><em>${d.sessions_with_cards?(row.sessions/d.sessions_with_cards*100).toFixed(1)+'%':'—'}</em></span></div>`).join('') || '<span class="rl">No printer cards recorded</span>';
+      const printers=window.DashboardUI.topCanonRows(d.top_printers,'name');
+      const maximum=Math.max(1,...printers.map(row=>row.sessions));
+      el.innerHTML=printers.map(row=>`<div class="rk"><span class="rl" title="${escape(row.name)}">${escape(row.name)}</span><div class="rt"><div class="rf" style="width:${row.sessions/maximum*100}%;background:${accent}"></div></div><span class="rv"><b>${number(row.sessions)}</b><em>${d.sessions_with_cards?(row.sessions/d.sessions_with_cards*100).toFixed(1)+'%':'—'}</em></span></div>`).join('') || '<span class="rl">No printer cards recorded</span>';
       el.title=prefix+'Top five printers by distinct sessions shown their product card. Repeated cards count once per product per chat; a chat may see multiple products. Percentages use all chats with product cards.';
     });
     all('[data-canon-types]').forEach(el=>{
-      const rows=d.printer_types.filter(row=>row.sessions>0);
+      const rows=window.DashboardUI.topCanonRows(d.printer_types);
       window.DashboardUI.categories(el,rows,accent);
-      el.title=prefix+'Distinct chats shown a printer card in each catalog category. Categories can overlap within a chat. These are displayed recommendations, not verified preferences or sales.';
+      el.title=prefix+'Top five source categories ranked by distinct chats shown a product card. Only categories with activity are included. New categories are retained; each chat counts once per category, and categories may overlap. These measure displayed recommendations, not sales.';
     });
     const reach=data.value?(stages[2].count/data.value*100).toFixed(1):'0.0';
     const notes=[

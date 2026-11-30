@@ -5,7 +5,47 @@
   const escape = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const number = value => new Intl.NumberFormat('en-IN').format(value);
   const date = value => value ? new Date(value+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}) : '—';
-  const scope = (source,data) => source==='canon' ? (data?.period?`${date(data.period.start)} – ${date(data.period.end)} · IST · 4 completed weeks`:'Last 4 completed weeks · IST') : data?.period ? `${date(data.period.start)} – ${date(data.period.end)} · ${source==='agricon'?'WIB · 4 completed weeks':'IST · includes current week'}` : 'Reporting period available after connection';
+  // Format source dates as calendar days, independent of the viewer's timezone.
+  function periodRange(period) {
+    if(!period?.start || !period?.end)return 'Reporting period unavailable';
+    const sameYear=period.start.slice(0,4)===period.end.slice(0,4);
+    const first=new Date(period.start+'T00:00:00Z').toLocaleDateString('en-GB',{
+      day:'numeric',month:'short',...(sameYear?{}:{year:'numeric'}),timeZone:'UTC'});
+    return `${first} – ${date(period.end)}`;
+  }
+  const timezone = source => source==='agricon'?'WIB':'IST';
+  function periodLabel(source,data) {
+    if(!data?.period)return 'Reporting period unavailable';
+    return periodRange(data.period);
+  }
+  function periodBasis(source) {
+    return `${source==='agricon'?'WIB · ':''}4 completed weeks · vs prior 4 weeks`;
+  }
+  function weeklyScope(records,{through}={}) {
+    if(!records?.length)return 'Weekly period unavailable';
+    const last=records.at(-1),start=last.start||last.date;
+    const calendarEnd=new Date(Date.parse(start+'T00:00:00Z')+6*86400000).toISOString().slice(0,10);
+    const end=[last.end||calendarEnd,through||calendarEnd].sort()[0];
+    const partial=last.partial || end<calendarEnd;
+    return `${periodRange({start:records[0].start||records[0].date,end})} · ${records.length}-week trend · Weekly bins · Mon starts · last 4 shaded${partial?' · partial week':''}`;
+  }
+  function reportingContext(source,state,summary) {
+    const data=source?state?.data:summary;
+    const status=source?state?.status:summary?.status;
+    const updated=data?.last_updated;
+    const stamp=updated?new Date(updated):null;
+    const updatedLabel=stamp&&!Number.isNaN(stamp.getTime())
+      ?'Updated '+stamp.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Kolkata'})
+      :'Awaiting source data';
+    const statusLabel={loading:'Refreshing',stale:'Stale snapshot',error:'Unavailable'}[status];
+    return {
+      range:source?periodLabel(source,data):'All time',
+      scope:source?`${source==='agricon'?timezone(source)+' · ':''}KPIs & breakdowns · 4 completed weeks`
+        :'Summary totals · Source cards use 4-week windows',
+      updated:updatedLabel+(statusLabel?' · '+statusLabel:''),
+    };
+  }
+  const scope = (source,data) => data?.period?`${periodLabel(source,data)} · 4 completed weeks`:'Reporting period unavailable';
   const sourceStatus = state => ({ready:'Live',loading:state.data?'Refreshing':'Connecting',stale:'Stale',error:'Unavailable'})[state.status];
   const stateMarkup = (source,state) => `<span class="source-state" data-status="${state.status}">${escape(labels[source])} · ${sourceStatus(state)}</span>`;
   function report(source, data) {
@@ -24,10 +64,13 @@
         if(badge) {badge.textContent=sourceStatus(state);badge.setAttribute('aria-label',`${labels[key]} data: ${sourceStatus(state)}`);}
         const alert=el.querySelector('[data-source-alert]');
         if(alert){alert.textContent=sourceStatus(state);alert.hidden=!['stale','error'].includes(state.status);}
-        const periodNote=el.querySelector('[data-detail-period]');
-        if(periodNote){
-          const period=state.data?.period;
-          periodNote.textContent=period?`${date(period.start)} – ${date(period.end)} · ${key==='agricon'?'WIB':'IST'} · Changes vs previous 4 weeks`:'Reporting period unavailable';
+        const detailScope=el.querySelector('[data-detail-scope]');
+        if(detailScope){
+          detailScope.textContent='Latest 4 completed weeks';
+          const comparison=el.querySelector('[data-detail-comparison]');
+          if(comparison)comparison.textContent=state.data?.previous_period
+            ?'Compared with '+periodRange(state.data.previous_period)
+            :state.data?'Comparison period unavailable':'Waiting for source data';
         }
       });
 
@@ -35,10 +78,9 @@
     const ready=Object.values(states).filter(s=>s.status==='ready').length;
     const liveCount=document.querySelector('[data-live-source-count]');
     if(liveCount)liveCount.textContent=`${ready}/3`;
-    const header=document.querySelector('header .sub');
-    if(header){
-      const updatedAt=source&&states[source]?.data?.last_updated;
-      header.textContent=source?(updatedAt?`${labels[source]} · Updated ${new Date(updatedAt).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'})} IST`:labels[source]):(window.DashboardSummary?.header || 'All time · Connecting live sources');
+    const reporting=reportingContext(source,states[source],window.DashboardSummary);
+    for(const [selector,value] of [['header .sub',reporting.updated],['[data-header-period]',reporting.range],['[data-header-scope]',reporting.scope]]){
+      const el=document.querySelector(selector);if(el)el.textContent=value;
     }
     const health=document.getElementById('sourceHealth');
     if(health)health.innerHTML=Object.entries(states).map(([key,state])=>stateMarkup(key,state)).join('');
@@ -51,7 +93,7 @@
       const main=source?`${labels[source]} · ${scope(source,data)}`:'All available data · live sources only';
       const updated=data?.last_updated?`Updated ${new Date(data.last_updated).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'})} IST · `:'';
       const meta=source ? updated+(state.status==='loading'?'Fetching the latest snapshot. Canon can take a few minutes.':state.status==='stale'?'Refresh failed. Showing the last successful snapshot.':state.status==='error'?'Source unavailable. Try refreshing.':'Refreshes every 5 minutes.') : 'All-time totals across connected sources.';
-      const explanation=source==='canon'?'Canon detail KPIs and charts cover sessions first started in the last four completed weeks in IST. Only events inside that period count. Product cards measure recommendations displayed; they do not represent sales. The overview card uses this same period.':source==='agricon'?'KPIs use the last four completed weeks in Jakarta time. FA approval is approved / reviewed. HQ verification is latest verified / FA approved, including pending. Processing time measures automated function execution, not human review.':'PI KPIs include the current partial week in IST and compare with the preceding four weeks. Orders show 12 calendar weeks, including the current partial week; cart-to-order timing shows 12 weekly medians. An unavailable value means the source does not support that metric.';
+      const explanation=source==='canon'?'Canon detail KPIs and charts cover sessions first started in the last four completed weeks in IST. Only events inside that period count. Product cards measure recommendations displayed; they do not represent sales. The overview card uses this same period.':source==='agricon'?'KPIs use the last four completed weeks in Jakarta time. FA approval is approved / reviewed. HQ verification is latest verified / FA approved, including pending. Processing time measures automated function execution, not human review.':'PI KPIs use the last four completed Monday–Sunday weeks in IST and compare with the preceding four completed weeks. Orders and cart-view-to-order timing show 12 completed weekly bins, with the latest four highlighted. An unavailable value means the source does not support that metric.';
       const busy=source?state.status==='loading':Object.values(states).some(s=>s.status==='loading');
       context.innerHTML=`<div class="context-copy"><strong>${escape(main)}</strong><div class="context-meta" role="status">${escape(meta)}</div></div><div class="context-actions"><details ${open?'open':''}><summary>About the data</summary><p>${escape(source?explanation:'Landing-page totals use all available source data. PI contributes journeys rather than verified chat sessions. Source cards use their reporting periods and 12-week trends; only the summary strip uses all-time totals.')}${state?.error?'<br>'+escape(state.error):''}</p></details><button class="refresh-button" type="button" ${busy?'disabled':''}>${busy?'Refreshing…':'Refresh data'}</button></div>`;
       context.querySelector('button').addEventListener('click',()=>window.dispatchEvent(new CustomEvent('dashboard:refresh',{detail:{source:source||'all'}})));
@@ -71,7 +113,7 @@
     return Math.max(240,Math.round(parent.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)));
   }
   function cartTimeChart(days, width=526, {weekly=false}={}) {
-    const w=Math.max(240,width),h=226,left=44,right=w-18,top=24,bottom=174;
+    const w=Math.max(240,width),h=226,left=44,right=w-18,top=42,bottom=174;
     const values=days.filter(day=>day.median_minutes!==null);
     if(!values.length)return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="No matched completions"><text x="${w/2}" y="${h/2}" text-anchor="middle" class="tp" font-size="13">No matched completions</text></svg>`;
     const peak=Math.max(.1,...values.map(day=>day.median_minutes));
@@ -83,7 +125,11 @@
     const tick=value=>Number(value.toPrecision(3)).toString();
     const date=value=>new Date(`${value}T00:00:00Z`);
     const shade=x(Math.max(0,days.length-(weekly?4:7)))-band/2;
-    let svg=`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${weekly?'Weekly':'Daily'} median cart-to-order time in minutes; missing ${weekly?'weeks':'days'} have no data point"><rect x="${Math.max(left,shade).toFixed(1)}" y="${top-12}" width="${(right-Math.max(left,shade)+8).toFixed(1)}" height="${bottom-top+12}" rx="8" fill="#fff" opacity="0.045"/>`;
+    let svg=`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${weekly?'Weekly':'Daily'} median cart-view-to-order time in minutes; ${weekly?escape(weeklyScope(days,{source:'pi'}))+'; ':''}missing ${weekly?'weeks':'days'} have no data point"><rect x="${Math.max(left,shade).toFixed(1)}" y="${top-12}" width="${(right-Math.max(left,shade)+8).toFixed(1)}" height="${bottom-top+12}" rx="8" fill="#fff" opacity="0.045"/>`;
+    if(weekly) {
+      const range=weeklyScope(days).split(' · ')[0];
+      svg+=`<text x="0" y="22" font-size="18" class="period-text">${escape(range)}</text><text x="${w-8}" y="22" text-anchor="end" font-size="18" class="period-heading-svg">${days.length}-week trend</text>`;
+    }
     for(let i=0;i<=Math.round(maximum/step);i++) {
       const value=i*step,cy=y(value).toFixed(1);
       svg+=`<line x1="${left}" x2="${right}" y1="${cy}" y2="${cy}" stroke="#2a2d36" opacity="${i===0?.9:.5}"/><text x="${left-10}" y="${(+cy+4).toFixed(1)}" text-anchor="end" font-size="13" class="tx">${tick(value)}</text>`;
@@ -110,6 +156,10 @@
       const next=base?stages[Math.min(i+1,stages.length-1)].count/base*100:0;
       return `<li class="funnel-step"><span>${escape(stage.label)}</span><div class="funnel-shape" aria-hidden="true" style="--a:${color};--width:${width}%;--next:${width?next/width*100:0}%;opacity:${1-i*.13}"></div><span class="funnel-count">${number(stage.count)}<small>${base?(stage.count/base*100).toFixed(1)+'%':'—'}</small></span></li>`;
     }).join('')}</ol>${footer?`<p class="funnel-footer">${escape(footer)}</p>`:''}`;
+  }
+  function topCanonRows(rows,label='label') {
+    return rows.filter(row=>Number.isSafeInteger(row.sessions)&&row.sessions>0)
+      .slice().sort((a,b)=>b.sessions-a.sessions||String(a[label]).toLowerCase().localeCompare(String(b[label]).toLowerCase())).slice(0,5);
   }
   function categories(el,rows,color,format=number) {
     const max=Math.max(1,...rows.map(r=>r.sessions));
@@ -142,7 +192,7 @@
     for(let i=0;i<5;i++)svg+=`<rect x="${left+46+i*20}" y="237" width="15" height="15" rx="3" fill="${i?accent:'#1C1E25'}" fill-opacity="${i?(.18+.82*i/4):1}"/>`;
     svg+=`<text x="${left+152}" y="250" font-size="13" class="tp">More · peak ${number(max)}</text>`;
     svg+=`<text x="${w-8}" y="250" text-anchor="end" font-size="13" class="tp">${number(activity.total)} dated chats · ${activity.start} – ${activity.end}</text>`;
-    svg+=`<text x="${left}" y="277" font-size="14" class="tw">Busiest recorded slot: ${days[peakDay]} · ${String(peakHour).padStart(2,'0')}:00–${String(peakHour+1).padStart(2,'0')}:00 IST · ${number(max)} chats</text></svg>`;
+    svg+=`<text x="${left}" y="277" font-size="14" class="tw">Busiest recorded slot: ${days[peakDay]} · ${String(peakHour).padStart(2,'0')}:00–${String(peakHour+1).padStart(2,'0')}:00 · ${number(max)} chats</text></svg>`;
     el.innerHTML=svg;
   }
   function conversationDepth(el,depth,accent='#EF4444') {
@@ -161,10 +211,10 @@
       const y=65+i*48;
       svg+=`<rect x="279" y="${y-13}" width="12" height="12" rx="3" fill="${colors[i]}"/><text x="304" y="${y}" font-size="16" class="tp">${escape(bucket.label)}</text><text x="590" y="${y}" text-anchor="end" font-size="16" class="tw">${number(bucket.chats)}</text><text x="684" y="${y}" text-anchor="end" font-size="14" class="tp">${share.toFixed(1)}%</text>`;
     });
-    svg+=`<text x="${cx}" y="${cy+1}" text-anchor="middle" font-size="42" class="tw">${percent.toFixed(1)}%</text><text x="${cx}" y="${cy+29}" text-anchor="middle" font-size="14" class="tp">sent 2+ messages</text><text x="279" y="26" font-size="14" class="tp">Customer messages per chat</text><text x="342" y="277" text-anchor="middle" font-size="15" class="tp">Each chat appears once · ${escape(depth.scope_label||'All available data')}</text></svg>`;
+    svg+=`<text x="${cx}" y="${cy+1}" text-anchor="middle" font-size="42" class="tw">${percent.toFixed(1)}%</text><text x="${cx}" y="${cy+29}" text-anchor="middle" font-size="14" class="tp">sent 2+ messages</text><text x="279" y="26" font-size="14" class="tp">Customer messages per chat</text><text x="342" y="277" text-anchor="middle" font-size="15" class="tp">Each chat appears once · ${escape((depth.scope_label||'All available data').replace(' · IST',''))}</text></svg>`;
     el.innerHTML=svg;
   }
-  window.DashboardUI={report,chartWidth,cartTimeChart,funnel,categories,empty,activityHeatmap,conversationDepth};
+  window.DashboardUI={periodRange,periodLabel,periodBasis,weeklyScope,reportingContext,report,chartWidth,cartTimeChart,funnel,categories,empty,activityHeatmap,conversationDepth,topCanonRows};
   window.addEventListener('dashboard:pagechange',paint);
   window.addEventListener('dashboard:summary',paint);
   let resizeTimer;

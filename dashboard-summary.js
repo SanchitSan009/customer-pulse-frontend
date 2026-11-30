@@ -9,7 +9,7 @@
     el.innerHTML=value==null?'—':number(value)+(unit?`<span style="font-size:24px">${unit}</span>`:'');
   });
   const weekLabel=day=>new Date(day+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
-  window.DashboardSummary={header:'All time · Connecting live sources'};
+  window.DashboardSummary={header:'All time · Connecting live sources',status:'loading'};
   function rows(card,selector,stages){
     const base=stages[0]?.count;
     card.querySelectorAll(selector).forEach((el,i)=>{
@@ -19,7 +19,7 @@
       el.querySelector('.fill').style.width=base&&value!=null?(value/base*100)+'%':'0%';
     });
   }
-  function trend(el,records,field,accent,title,type='line',height=160){
+  function trend(el,records,field,accent,title,type='line',height=160,source='pi'){
     if(!el)return;
     if(!Array.isArray(records)){window.DashboardUI.empty(el,'Weekly chat counts unavailable');return;}
     if(!records.length){window.DashboardUI.empty(el,'No recorded activity');return;}
@@ -27,7 +27,7 @@
     el.style.height=height+'px';
     const width=window.DashboardUI.chartWidth(el,556);
     el.innerHTML=svgTrend({w:width,h:height,min:0,max:Math.max(1,...values.filter(v=>v!=null))*(type==='bar'?1.12:1.25),
-      weeks:records.map(row=>weekLabel(row.start)),title,type,shadeCount:4,dateLabelStep:3,dateLabelSize:12,labelSize:12,labelAll:true,
+      weeks:records.map(row=>weekLabel(row.start)),periodLabel:window.DashboardUI.weeklyScope(records,{source}),title,type,shadeCount:4,dateLabelStep:3,dateLabelSize:12,labelSize:12,labelAll:true,
       fmt:value=>field==='median_seconds'?Number(value.toFixed(1))+'s':number(value),series:[{values}]},accent);
     el.title='12 calendar weeks · '+title+'. Last 4 reporting weeks highlighted; missing durations leave gaps.';
   }
@@ -57,11 +57,8 @@
       card.dataset.status=source.status==='live'?'ready':source.status==='unavailable'?'error':'stale';
       const alert=card.querySelector('[data-source-alert]');
       if(alert){alert.hidden=source.status==='live';alert.textContent=source.status==='unavailable'?'Unavailable':source.status==='stale'?'Stale':'';}
-      const period=d?.period;
-      const scope=period?`${weekLabel(period.start)} – ${weekLabel(period.end)} · ${d.report_timezone==='Asia/Jakarta'?'WIB':'IST'} · ${source.key==='pi'?'includes current week':'4 completed weeks'}`:'Reporting period unavailable';
+      const scope=window.DashboardUI.periodLabel(source.key,d);
       card.title=`${scope} · ${source.label}. Updated ${source.last_updated||'not available'}. ${source.error||''}`;
-      const periodLabel=card.querySelector('[data-overview-period]');
-      if(periodLabel)periodLabel.textContent=period?scope+' · Changes vs previous 4 weeks · 12-week trend, latest 4 shaded':scope;
       if(!d){
         card.querySelectorAll('.kpi .v,.val b,.val em').forEach(el=>el.textContent='—');
         card.querySelectorAll('.fill').forEach(el=>el.style.width='0%');
@@ -81,13 +78,13 @@
         if(p)p.textContent=d.funnel.available?`${number(d.funnel.product_enquiries)} product-enquiry journeys.`:'Journey data unavailable.';
       }else if(source.key==='agricon'){
         for(const name of ['conversations','active_fas','processing_runs'])write(card,`[data-agricon-value="${name}"]`,d[name]);
-        trend(card.querySelector('[data-agricon-chats]'),d.weekly_conversations,'count','#695DEC','Chats per week');
+        trend(card.querySelector('[data-agricon-chats]'),d.weekly_conversations,'count','#695DEC','Chats per week','line',160,'agricon');
         rows(card,'[data-agricon-pipeline]',d.pipeline.map(count=>({count})));
         const note=card.querySelector('[data-agricon-pipeline-note]');if(note)note.textContent=number(d.pipeline[0])+' reviewed';
         const p=card.querySelector('[data-agricon-overview-insight]');if(p)p.textContent=`Awaiting HQ: ${number(d.hq_pending)} · Posted to ERP: ${number(d.pipeline[3])}`;
       }else{
         write(card,'[data-canon-value="avg_user_turns"]',d.metrics.avg_user_turns);write(card,'[data-canon-value="unique_products"]',d.metrics.unique_products);
-        trend(card.querySelector('[data-canon-weekly]'),d.weekly,'started','#EF4444','Chats per week');
+        trend(card.querySelector('[data-canon-weekly]'),d.weekly,'started','#EF4444','Chats per week','line',160,'canon');
         rows(card,'[data-canon-funnel-row]',d.funnel.stages);
         const note=card.querySelector('[data-canon-funnel-note]');if(note)note.textContent=number(d.total)+' chats';
         const p=card.querySelector('[data-canon-overview-insight]');if(p)p.textContent=`${number(d.funnel.stages[2].count)} chats received product cards.`;
@@ -98,28 +95,31 @@
   }
   function renderWeekly(data){
     const el=one('[data-total-weekly]'),latest=one('[data-total-latest]');
-    let cumulative=0;
-    const records=data.weekly.map(row=>{
-      cumulative=cumulative===null||row.value===null?null:cumulative+row.value;
-      return {...row,value:cumulative};
-    }).slice(-12);
+    const records=data.weekly.slice(-12);
+    const periodNote=one('[data-total-period]');
+    if(periodNote){
+      const scope=window.DashboardUI.weeklyScope(records,{timezone:'IST',through:data.last_updated?.slice(0,10)});
+      periodNote.textContent=scope.split(' · ')[0]+' · 12-week trend';
+      periodNote.title=scope;
+    }
     latest.textContent=records.length&&records.at(-1).value!=null?number(records.at(-1).value):'—';
     if(!records.length&&data.metrics.conversations.value===0){latest.textContent='0';el.innerHTML='<span class="summary-unavailable">No conversations recorded</span>';return;}
     if(!records.length||records.some(row=>row.value==null)){
-      el.innerHTML='<svg width="548" height="62" viewBox="0 0 548 62"><text x="274" y="36" text-anchor="middle" font-size="13" class="tp">Cumulative totals unavailable</text></svg>';return;
+      el.innerHTML='<svg width="548" height="62" viewBox="0 0 548 62"><text x="274" y="36" text-anchor="middle" font-size="13" class="tp">Weekly totals unavailable</text></svg>';return;
     }
     const w=548,h=62,band=w/records.length,base=60,top=20,max=Math.max(1,...records.map(row=>row.value));
-    let svg=`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="Cumulative chats and PI journeys through each of the last 12 weeks; last 4 weeks highlighted">`;
+    let svg=`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="Chats and PI journeys in each of the last 12 weeks; last 4 weeks highlighted">`;
     svg+=`<rect x="${band*Math.max(0,records.length-4)}" y="0" width="${band*Math.min(4,records.length)}" height="${h}" rx="6" fill="#FFFFFF" opacity="0.045"/>`;
     records.forEach((row,i)=>{
       const y=base-row.value/max*(base-top),x=band*(i+.5),bw=Math.min(28,band*.65);
-      svg+=`<path d="${barPath(x-bw/2,y,base,bw)}" fill="#019EFF" opacity="${i>=records.length-4?1:.4}"><title>Through ${row.end}: ${number(row.value)} cumulative chats / journeys</title></path>`;
+      svg+=`<path d="${barPath(x-bw/2,y,base,bw)}" fill="#019EFF" opacity="${i>=records.length-4?1:.4}"><title>${row.start} to ${row.end}: ${number(row.value)} chats / journeys</title></path>`;
       svg+=`<text x="${x}" y="${y-6}" font-size="11" text-anchor="middle" class="${i>=records.length-4?'tw':'tp'}">${number(row.value)}</text>`;
     });
     el.innerHTML=svg+'</svg>';
-    el.title='Cumulative dated chats / journeys across all recorded history, shown at the end of each of the latest 12 weeks in IST. Last 4 weeks highlighted. Undated starts are excluded.';
+    el.title='Chats / journeys started in each of the latest 12 calendar weeks in IST. Last 4 weeks highlighted. Undated starts are excluded.';
   }
   function render(data){
+    Object.assign(window.DashboardSummary,{last_updated:data.last_updated,status:data.stale?'stale':data.complete?'ready':'error'});
     window.DashboardSummary.header='All time · '+data.sources.filter(s=>s.status!=='unavailable').length+'/3 connected sources'+(data.stale?' · Stale snapshot':'');
     window.dispatchEvent(new CustomEvent('dashboard:summary'));
     const strip=one('.live-summary');strip.dataset.summaryStatus=data.stale?'stale':data.complete?'ready':'incomplete';
@@ -128,7 +128,7 @@
       el.textContent=metric.value==null?'—':number(metric.value);
       const contributors=Object.keys(metric.contributors||{});
       const stale=data.sources.some(source=>contributors.includes(source.key)&&source.status==='stale');
-      note.textContent=key==='agents'?`${metric.chat} chat · ${metric.voice} voice`:metric.value==null?'Unavailable':stale?'Stale · all time':'All time';
+      note.textContent=key==='agents'?`Now · ${metric.chat} chat · ${metric.voice} voice`:metric.value==null?'Unavailable':stale?'Stale · all time':'All time';
       el.closest('.tile').title=metric.definition+(metric.contributors?' Contributions: '+JSON.stringify(metric.contributors):'');
     }
     renderCards(data);renderWeekly(data);
@@ -154,7 +154,7 @@
     }catch(error){
       if(lastGood)render({...lastGood,stale:true,sources:lastGood.sources.map(source=>({...source,status:source.status==='unavailable'?'unavailable':'stale'}))});
       else{
-        window.DashboardSummary.header='All time · Live summary unavailable';window.dispatchEvent(new CustomEvent('dashboard:summary'));
+        window.DashboardSummary.status='error';window.DashboardSummary.header='All time · Live summary unavailable';window.dispatchEvent(new CustomEvent('dashboard:summary'));
         document.querySelectorAll('[data-total-note]').forEach(el=>el.textContent='Unavailable');
         const el=one('[data-total-weekly]');el.innerHTML='<span class="xl">Live summary unavailable</span>';el.title=error.message;
       }

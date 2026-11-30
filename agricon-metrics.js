@@ -22,7 +22,7 @@
       }));
       el.innerHTML = svgTrend({w: window.DashboardUI.chartWidth(el,984), h: 282, labelSize: 15, min: -10, max: 110,
         title: 'Weekly FA approval and latest HQ verification by FA-decision cohort (%)',
-        type: 'line', fmt: value => value.toFixed(1), weeks: labels,
+        type: 'line', fmt: value => value.toFixed(1), weeks: labels, periodLabel: window.DashboardUI.weeklyScope(weeks,{source:'agricon'}),
         series: [
           { values: weeks.map(week => week.fa_approved) },
           { values: weeks.map(week => week.hq_approved), color: '#019EFF', below: true },
@@ -70,7 +70,7 @@
         el.innerHTML = svgTrend({w, h, labelSize: w < 500 ? 10 : 14, min: 0,
           max: Math.max(1, Math.ceil(Math.max(...values.filter(value => value !== null)) * 1.25)),
           title: 'Weekly median automated invoice-processing function execution time in seconds',
-          type: 'line', fmt: value => `${Number(value.toFixed(1))}s`, weeks: labels,
+          type: 'line', fmt: value => `${Number(value.toFixed(1))}s`, weeks: labels, periodLabel: window.DashboardUI.weeklyScope(weeks,{source:'agricon'}),
           dates: weeks.map(week => week.start), splitDates: true, dateLabelStep: 1,
           everyOther: true, series: [{values}]}, '#695DEC');
         let index = 0;

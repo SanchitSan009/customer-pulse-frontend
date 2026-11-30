@@ -1,7 +1,7 @@
 /* Shared font sizes inherit directly from reference.html; no KPI size overrides.
    Readability fixes within the original 1920 × 1080 display layout.
    Panel positions, four overview columns and fit-to-screen scaling stay intact. */
-header{gap:24px}.brand{gap:18px}.brand img{height:50px}.sub{max-width:660px}.right{gap:22px}.pager{gap:20px}.chip{padding:0 12px}
+header{height:76px;gap:24px}.brand{gap:18px}.brand img{height:50px}.sub{max-width:660px}.right{gap:22px}.pager{gap:20px}.chip{padding:0 12px}
 #dataContext{display:none}
 /* Source summary occupies the original four tiles and two-column spark slot. */
 .tile{padding:14px 24px;gap:6px}.tile p{font-size:15px;line-height:20px;color:var(--ink-3)}
@@ -22,7 +22,7 @@ header{gap:24px}.brand{gap:18px}.brand img{height:50px}.sub{max-width:660px}.rig
 .page,.page.on{transition:none}
 
 /* Original landing-page summary strip from reference.html. */
-:root{--ribbon-height:160px}
+:root{--ribbon-height:190px}
 .detail{grid-template-rows:var(--ribbon-height) 380px minmax(0,1fr)}
 .live-summary{height:var(--ribbon-height);border-radius:22px}
 .live-summary .tile{padding:20px 28px;gap:8px}
@@ -50,7 +50,7 @@ header{gap:24px}.brand{gap:18px}.brand img{height:50px}.sub{max-width:660px}.rig
 
 .overview .card .kpi .v{font-size:44px!important;line-height:52px;min-height:52px}
 .overview .card .kpi .v span{font-size:24px!important}
-.overview .card .kpi .d{display:flex;flex-direction:column;gap:0;min-height:36px;font-size:13px;line-height:18px}
+.overview .card .kpi .d{display:flex;flex-direction:column;gap:0;min-height:18px;font-size:13px;line-height:18px}
 .overview .card .kpi .d b{font-weight:600;color:#fff}
 .overview .kpis .kpi{text-align:center}
 .overview .kpis .kpi:first-child{text-align:left}
@@ -64,20 +64,20 @@ header{gap:24px}.brand{gap:18px}.brand img{height:50px}.sub{max-width:660px}.rig
 .overview .kpis .kpi .l{min-height:18px}
 .card-footer{margin-top:auto;display:flex;flex-direction:column;gap:12px}
 .card-footer .insight{margin-top:0}
-.card-period{font-size:12px;line-height:18px;min-height:36px;color:var(--ink-4);margin:0}
 .overview .comparison-label{display:none}
 /* Reserve space for wrapped coverage notes inside the original fixed panels. */
 .hero .ht{gap:6px}
 .ins{gap:12px}
 
 /* Keep the trend rows and larger PI plot within the original card height. */
-.overview .card{gap:10px}
-.overview .rows{gap:6px}
+.overview .card{gap:8px}
+.overview .rows{gap:4px}
 .overview .r .track{height:6px;margin-top:4px}
 .overview .sec.rows-sec{gap:10px}
 .overview .card-footer{gap:6px}
 /* Equal chart frames keep all three weekly plots and following funnels level. */
 .overview .card>.ch{min-height:58px;flex-shrink:0}
+.overview .source-identity{min-width:0}
 .overview .card>.kpis{min-height:137px;flex-shrink:0}
 .overview .card>.sec:not(.rows-sec){height:190px;flex-shrink:0}
 .overview .card>.sec>.sh{min-height:20px;flex-shrink:0}
@@ -90,7 +90,6 @@ header{gap:24px}.brand{gap:18px}.brand img{height:50px}.sub{max-width:660px}.rig
 .detail .hero-id{gap:6px}
 .detail .hero-id h2{font-size:36px;line-height:42px}
 .detail .hero-id>p{font-size:14px;line-height:18px}
-.detail .hero-id .detail-period{font-size:12px;line-height:17px;color:var(--ink-4);min-height:34px}
 .detail .hero .ht{padding-inline:18px;text-align:center}
 .detail .hero .ht .l{height:28px;min-height:28px;flex-shrink:0;display:flex;align-items:flex-end;justify-content:center;font-size:13px;line-height:14px;letter-spacing:0;text-transform:none}
 .detail .hero .ht .v{height:46px;flex-shrink:0;font-size:44px;line-height:46px}
@@ -104,12 +103,34 @@ header{gap:24px}.brand{gap:18px}.brand img{height:50px}.sub{max-width:660px}.rig
 .overview .kpis .kpi .l,
 .detail .hero .ht .l,
 .live-summary .tile .eyebrow{
-  font-size:24px;line-height:28px;font-weight:700;color:#f5f7fa;
+  font-size:18px;line-height:24px;font-weight:600;color:var(--ink-2);
   letter-spacing:0;text-transform:none;white-space:normal;text-wrap:balance;
 }
-.overview .kpis .kpi .l{min-height:56px}
-.overview .card>.kpis{min-height:170px}
+.overview .kpis .kpi .l{min-height:28px}
+.overview .card>.kpis{min-height:116px}
 .detail .hero .ht{padding-inline:16px;gap:6px}
 .detail .hero .ht .l{height:56px;min-height:56px;flex-shrink:0;display:flex;align-items:flex-end;justify-content:center}
 .detail{grid-template-rows:190px 360px minmax(0,1fr)}
 .detail .hero{padding-block:12px}
+.detail .hero-id .reporting-period{margin-top:4px}
+
+/* One page reporting period, with longer trend windows labelled on their plots. */
+.header-period{text-align:right;min-width:390px;display:flex;flex-direction:column}
+.header-period-label{font-size:15px;line-height:18px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3)}
+.header-period-range{font-size:32px;line-height:36px;font-weight:600;letter-spacing:-.025em;color:var(--ink);font-variant-numeric:tabular-nums}
+.header-period-meta{font-size:17px;line-height:22px;color:var(--ink-3)}
+.hero-reporting{gap:4px}
+.detail .hero-id .hero-reporting .period-heading{font-size:18px;line-height:24px}
+.detail .hero-id .hero-reporting .period-basis{font-size:15px;line-height:21px;color:var(--ink-3)}
+.reporting-period{margin-top:6px;display:grid;gap:2px}
+.period-heading{font-size:20px;line-height:24px;font-weight:700;color:var(--ink)}
+.period-basis,.detail .hero-id .period-basis{margin:0;font-size:12px;line-height:18px;color:var(--ink-4)}
+.period-text{fill:var(--ink-2);font-weight:600}
+.period-heading-svg{fill:var(--ink);font-weight:700}
+.bin-label{padding:4px 10px;border:1px solid var(--line-2);border-radius:7px;font-size:18px;color:var(--ink-2)}
+.summary-period{font-size:12px;line-height:16px;font-weight:400;color:var(--ink-2);white-space:nowrap}
+
+.overview .kpi{gap:6px}
+.overview .kpis{padding-bottom:12px}
+.live-summary .tile .n{font-size:13px;color:var(--ink-2)}
+.detail .ph .note{font-size:16px;color:var(--ink-3)}
