@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const origin = 'https://customer-pulse-sanchitsan009.onrender.com';
-  const routes = new Set(['/api/pi/metrics', '/api/agricon/metrics', '/api/canon/conversations', '/api/dashboard/summary']);
+  const routes = new Set(['/api/pi/metrics', '/api/agricon/metrics', '/api/canon/conversations', '/api/dashboard/summary', '/api/dashboard/organizations']);
   let authorization = null;
   let pendingLogin = null;
   let resolveLogin = null;
@@ -74,3 +74,4 @@
     return response;
   }};
 })();
+

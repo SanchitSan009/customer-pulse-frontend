@@ -176,8 +176,9 @@ svg text{font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-variant-numer
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
         </button>
         <div class="org-picker-panel" id="orgPickerPanel" hidden>
-          <fieldset><legend>Organizations</legend><p>Choose what appears across the dashboard.</p><div id="orgOptions"></div></fieldset>
+          <fieldset><legend>Organizations</legend><p>Changes apply to everyone viewing this dashboard.</p><div id="orgOptions"></div></fieldset>
           <div class="org-picker-footer"><span id="orgSelectionCount" role="status"></span><button id="orgSelectAll" type="button">Show all</button></div>
+          <div class="org-sync"><span id="orgSyncStatus" role="status">Loading shared settings…</span><button id="orgSyncRetry" type="button" hidden>Retry</button></div>
         </div>
       </div>
     </div>
@@ -581,22 +582,13 @@ const tabs = [...pager.querySelectorAll('.tab')];
 
 const pageNames = ['overview','pi','agricon','canon'];
 const orgKeys = pageNames.slice(1);
-const orgStorageKey = 'customer-pulse:organizations:v1';
-function parseOrganizations(value) {
-  try {
-    const parsed = JSON.parse(value);
-    if (Array.isArray(parsed) && parsed.every(key => orgKeys.includes(key))) return orgKeys.filter(key => parsed.includes(key));
-  } catch (_) {}
-  return [...orgKeys];
-}
-let selectedOrganizations;
-try { selectedOrganizations = parseOrganizations(localStorage.getItem(orgStorageKey)); }
-catch (_) { selectedOrganizations = [...orgKeys]; }
+let selectedOrganizations = [...orgKeys];
+let orgSettingsEditable = false;
 const orgPicker = document.getElementById('orgPicker');
 const orgToggle = document.getElementById('orgPickerToggle');
 const orgPanel = document.getElementById('orgPickerPanel');
 const orgOptions = document.getElementById('orgOptions');
-orgOptions.innerHTML = pages.slice(1).map((page,i) => `<label class="org-option"><input type="checkbox" value="${orgKeys[i]}"><span class="org-color" style="background:${page.dataset.accent}"></span><span>${page.dataset.label}</span></label>`).join('');
+orgOptions.innerHTML = pages.slice(1).map((page,i) => `<label class="org-option"><input type="checkbox" value="${orgKeys[i]}" disabled><span class="org-color" style="background:${page.dataset.accent}"></span><span>${page.dataset.label}</span></label>`).join('');
 const orgInputs = [...orgOptions.querySelectorAll('input')];
 const availablePages = () => pages.map((page,i) => i).filter(i => i === 0 || selectedOrganizations.includes(pageNames[i]));
 let cur = 0;
@@ -607,12 +599,9 @@ function toggleOrgPicker(open, focus = false) {
   rotationStarted = performance.now();
   if (focus) (open ? orgInputs[0] : orgToggle).focus();
 }
-function applyOrganizations(keys, persist = true) {
+function applyOrganizations(keys) {
   if (!Array.isArray(keys) || keys.some(key => !orgKeys.includes(key))) return;
   selectedOrganizations = orgKeys.filter(key => keys.includes(key));
-  if (persist) {
-    try { localStorage.setItem(orgStorageKey, JSON.stringify(selectedOrganizations)); } catch (_) {}
-  }
   pages.forEach((page,i) => {
     const hidden = i > 0 && !selectedOrganizations.includes(pageNames[i]);
     page.hidden = hidden;
@@ -625,7 +614,7 @@ function applyOrganizations(keys, persist = true) {
   document.getElementById('orgEmpty').hidden = selectedOrganizations.length > 0;
   orgInputs.forEach(input => { input.checked = selectedOrganizations.includes(input.value); });
   document.getElementById('orgSelectionCount').textContent = `${selectedOrganizations.length} of ${orgKeys.length} selected`;
-  document.getElementById('orgSelectAll').disabled = selectedOrganizations.length === orgKeys.length;
+  document.getElementById('orgSelectAll').disabled = !orgSettingsEditable || selectedOrganizations.length === orgKeys.length;
   // All views read this same state; a hidden detail page must never stay active.
   const activeTabHidden = tabs[cur].hidden;
   const focusHiddenTab = activeTabHidden && pager.contains(document.activeElement);
@@ -633,15 +622,25 @@ function applyOrganizations(keys, persist = true) {
   if (focusHiddenTab) tabs[0].focus();
   window.dispatchEvent(new CustomEvent('dashboard:orgchange', {detail:{selected:[...selectedOrganizations]}}));
 }
-window.DashboardOrgs = {getSelected:() => [...selectedOrganizations], setSelected:keys => applyOrganizations(keys)};
+window.DashboardOrgs = {getSelected:() => [...selectedOrganizations], setSelected:keys => window.DashboardOrgSettings?.save(keys)};
+window.addEventListener('dashboard:organizations', e => applyOrganizations(e.detail.selected));
+window.addEventListener('dashboard:orgsync', e => {
+  orgSettingsEditable = e.detail.canEdit;
+  orgInputs.forEach(input => { input.disabled = !orgSettingsEditable; });
+  document.getElementById('orgSelectAll').disabled = !orgSettingsEditable || selectedOrganizations.length === orgKeys.length;
+  document.getElementById('orgSyncStatus').textContent = e.detail.message;
+  document.getElementById('orgSyncRetry').hidden = e.detail.state !== 'error';
+  orgToggle.dataset.syncState = e.detail.state;
+  orgToggle.title = e.detail.state === 'error' ? e.detail.message : 'Choose organizations · shared for everyone';
+});
 orgToggle.addEventListener('click', () => toggleOrgPicker(orgPanel.hidden));
-orgOptions.addEventListener('change', () => applyOrganizations(orgInputs.filter(input => input.checked).map(input => input.value)));
-document.getElementById('orgSelectAll').addEventListener('click', () => applyOrganizations(orgKeys));
+orgOptions.addEventListener('change', () => window.DashboardOrgs.setSelected(orgInputs.filter(input => input.checked).map(input => input.value)));
+document.getElementById('orgSelectAll').addEventListener('click', () => window.DashboardOrgs.setSelected(orgKeys));
+document.getElementById('orgSyncRetry').addEventListener('click', () => window.DashboardOrgSettings?.refresh());
 document.getElementById('orgEmptyChoose').addEventListener('click', e => { e.stopPropagation(); toggleOrgPicker(true, true); });
 document.addEventListener('click', e => { if (!orgPanel.hidden && !orgPicker.contains(e.target)) toggleOrgPicker(false); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !orgPanel.hidden) { e.preventDefault(); toggleOrgPicker(false, true); } });
 document.addEventListener('focusin', e => { if (!orgPanel.hidden && !orgPicker.contains(e.target)) toggleOrgPicker(false); });
-window.addEventListener('storage', e => { if (e.key === orgStorageKey || e.key === null) applyOrganizations(parseOrganizations(e.newValue), false); });
 function show(i, updateURL = true) {
   rotationStarted = performance.now();
   const next = (i + pages.length) % pages.length;
@@ -690,12 +689,13 @@ function fit() {
 }
 fit(); window.addEventListener('resize', fit);
 const initialPage = pageFromURL();
-applyOrganizations(selectedOrganizations, false);
+applyOrganizations(selectedOrganizations);
 show(initialPage);
 requestAnimationFrame(frame);
 </script>
 <script src="./api-client.js" defer></script>
 <script src="./dashboard-ui.js" defer></script>
+<script src="./dashboard-organizations.js" defer></script>
 <script src="./dashboard-summary.js" defer></script>
 <script src="./pi-state-map.js" defer></script>
 <script src="./pi-users.js" defer></script>
